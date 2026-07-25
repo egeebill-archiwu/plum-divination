@@ -2406,6 +2406,7 @@ ${aiAnalysis?.health || '演算中...'}
           ) : currentView === 'dictionary' ? (
             <div className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 flex-grow" style={{fontSize: `${fontSize}px`}}>
               <HexagramDictionary 
+                fontSize={fontSize}
                 onSelectGua={(id) => { setSelectedGuaId(id); setCurrentView('detail'); }}
                 onBack={() => setCurrentView('main')}
               />
@@ -2414,6 +2415,7 @@ ${aiAnalysis?.health || '演算中...'}
             <div className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 flex-grow" style={{fontSize: `${fontSize}px`}}>
               <HexagramDetail 
                 guaId={selectedGuaId} 
+                fontSize={fontSize}
                 onBack={() => setCurrentView('dictionary')}
                 onSelectGua={setSelectedGuaId}
               />
@@ -2979,7 +2981,7 @@ ${aiAnalysis?.health || '演算中...'}
     };
 
     // 六十四卦卦義字典網格清單組件
-    const HexagramDictionary = ({ onSelectGua, onBack }) => {
+    const HexagramDictionary = ({ onSelectGua, onBack, fontSize }) => {
       const [searchQuery, setSearchQuery] = useState('');
       const [viewMode, setViewMode] = useState('grid'); // 'grid' (8x8方陣), 'list' (64清單)
 
@@ -3015,7 +3017,7 @@ ${aiAnalysis?.health || '演算中...'}
               <h2 className="text-xl sm:text-2xl font-bold font-serif text-gold-300 flex items-center gap-2">
                 <span className="text-gold-500">☯</span> 易經六十四卦卦義字典
               </h2>
-              <p className="text-xs text-neutral-400 font-serif mt-1">
+              <p className="text-xs text-neutral-400 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 3, 10)}px`}}>
                 點選任何一個卦象，即可查看詳細卦辭、象傳、諸事/愛情/事業/財運斷辭與深層解析。
               </p>
             </div>
@@ -3039,6 +3041,7 @@ ${aiAnalysis?.health || '演算中...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2.5 rounded-full bg-white/5 border border-white/10 text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-gold-500/50 text-xs font-serif transition-all"
+                style={{fontSize: `${Math.max(fontSize - 2, 11)}px`}}
               />
               {searchQuery && (
                 <button
@@ -3076,7 +3079,7 @@ ${aiAnalysis?.health || '演算中...'}
           {searchQuery ? (
             /* 搜尋結果模式 */
             <div className="space-y-4">
-              <h3 className="text-xs font-serif text-gold-400/80">搜尋結果 ({searchResults.length} 筆)：</h3>
+              <h3 className="text-xs font-serif text-gold-400/80" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>搜尋結果 ({searchResults.length} 筆)：</h3>
               {searchResults.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                   {searchResults.map(item => (
@@ -3086,26 +3089,26 @@ ${aiAnalysis?.health || '演算中...'}
                       className="glass-card hover:border-gold-500/40 p-4 text-left rounded-2xl flex flex-col justify-between group transition-all duration-300 active:scale-95"
                     >
                       <div className="flex justify-between items-start w-full">
-                        <span className="text-[10px] text-neutral-500 font-mono">第 {item.id} 卦</span>
+                        <span className="text-[10px] text-neutral-500 font-mono" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>第 {item.id} 卦</span>
                         <span className="text-2xl text-gold-400 drop-shadow-[0_0_8px_rgba(212,175,55,0.2)] group-hover:scale-110 transition-all font-serif">{item.symbol}</span>
                       </div>
                       <div className="mt-2">
-                        <h4 className="text-sm font-bold text-gold-300 font-serif">{item.name}</h4>
-                        <p className="text-[10px] text-neutral-400 line-clamp-2 mt-1 font-serif leading-relaxed">{item.judgment}</p>
+                        <h4 className="text-sm font-bold text-gold-300 font-serif" style={{fontSize: `${fontSize}px`}}>{item.name}</h4>
+                        <p className="text-[10px] text-neutral-400 line-clamp-2 mt-1 font-serif leading-relaxed" style={{fontSize: `${Math.max(fontSize - 2, 9)}px`}}>{item.judgment}</p>
                       </div>
                     </button>
                   ))}
                 </div>
               ) : (
                 <div className="glass-card p-12 text-center rounded-3xl">
-                  <p className="text-neutral-500 text-xs font-serif">無符合的卦象或內容，請嘗試其他關鍵字。</p>
+                  <p className="text-neutral-500 text-xs font-serif" style={{fontSize: `${fontSize}px`}}>無符合的卦象或內容，請嘗試其他關鍵字。</p>
                 </div>
               )}
             </div>
           ) : viewMode === 'grid' ? (
             /* 8x8 方陣模式 (與易學網對齊) */
             <div className="space-y-2">
-              <div className="flex justify-between text-[10px] text-neutral-500 font-serif">
+              <div className="flex justify-between text-[10px] text-neutral-500 font-serif" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>
                 <span>💡 手機版若畫面寬度不足，可左右滑動表格</span>
                 <span className="hidden sm:inline">縱行：下卦 (內卦) ． 橫行：上卦 (外卦)</span>
               </div>
@@ -3113,11 +3116,11 @@ ${aiAnalysis?.health || '演算中...'}
                 <table className="w-full min-w-[700px] border-collapse text-center">
                   <thead>
                     <tr className="border-b border-white/5 bg-white/5">
-                      <th className="p-3 border-r border-white/5 text-[10px] font-bold text-gold-500 font-serif w-[8%]">
+                      <th className="p-3 border-r border-white/5 text-[10px] font-bold text-gold-500 font-serif w-[8%]" style={{fontSize: `${Math.max(fontSize - 3, 9)}px`}}>
                         上卦 ➜<br/>下卦 ⬎
                       </th>
                       {trigrams.map(t => (
-                        <th key={t.num} className="p-2 border-r border-white/5 text-[10px] font-serif text-neutral-300 w-[11.5%]">
+                        <th key={t.num} className="p-2 border-r border-white/5 text-[10px] font-serif text-neutral-300 w-[11.5%]" style={{fontSize: `${Math.max(fontSize - 3, 9)}px`}}>
                           <span className="text-xs block text-gold-400/90 leading-none">{t.symbol}</span>
                           <span className="font-bold">{t.nature}{t.num}</span>
                         </th>
@@ -3127,7 +3130,7 @@ ${aiAnalysis?.health || '演算中...'}
                   <tbody>
                     {trigrams.map((rowTrigram) => (
                       <tr key={rowTrigram.num} className="border-b border-white/5 hover:bg-white/[0.02] transition-all">
-                        <td className="p-2 border-r border-white/5 font-bold text-[10px] font-serif text-neutral-300 bg-white/5 flex flex-col items-center justify-center min-h-[60px]">
+                        <td className="p-2 border-r border-white/5 font-bold text-[10px] font-serif text-neutral-300 bg-white/5 flex flex-col items-center justify-center min-h-[60px]" style={{fontSize: `${Math.max(fontSize - 3, 9)}px`}}>
                           <span className="text-xs text-gold-400/90 leading-none">{rowTrigram.symbol}</span>
                           <span>{rowTrigram.nature}{rowTrigram.num}</span>
                         </td>
@@ -3142,8 +3145,8 @@ ${aiAnalysis?.health || '演算中...'}
                                   onClick={() => onSelectGua(item.id)}
                                   className="w-full h-full py-2.5 rounded-xl hover:bg-gold-500/10 border border-transparent hover:border-gold-500/30 flex flex-col items-center justify-center group active:scale-95 transition-all"
                                 >
-                                  <span className="text-[9px] text-neutral-500 font-mono group-hover:text-gold-400/80 leading-none">{item.id}. {item.symbol}</span>
-                                  <span className="text-xs font-bold text-gold-300 font-serif mt-1">{item.name}</span>
+                                  <span className="text-[9px] text-neutral-500 font-mono group-hover:text-gold-400/80 leading-none" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>{item.id}. {item.symbol}</span>
+                                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{item.name}</span>
                                 </button>
                               ) : (
                                 <div className="text-[10px] text-neutral-600 font-serif py-3">-</div>
@@ -3166,8 +3169,8 @@ ${aiAnalysis?.health || '演算中...'}
                   onClick={() => onSelectGua(item.id)}
                   className="glass-card hover:border-gold-500/40 p-3 rounded-2xl flex flex-col items-center justify-center text-center group active:scale-95 transition-all duration-300"
                 >
-                  <span className="text-[9px] text-neutral-500 font-mono">{item.id}. {item.symbol}</span>
-                  <span className="text-xs font-bold text-gold-300 font-serif mt-1">{item.name}</span>
+                  <span className="text-[9px] text-neutral-500 font-mono" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>{item.id}. {item.symbol}</span>
+                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{item.name}</span>
                 </button>
               ))}
             </div>
@@ -3177,7 +3180,7 @@ ${aiAnalysis?.health || '演算中...'}
     };
 
     // 六十四卦詳細說明頁組件
-    const HexagramDetail = ({ guaId, onBack, onSelectGua }) => {
+    const HexagramDetail = ({ guaId, onBack, onSelectGua, fontSize }) => {
       const gua = window.GUA_EXPLANATIONS[guaId];
       if (!gua) {
         return (
@@ -3244,9 +3247,9 @@ ${aiAnalysis?.health || '演算中...'}
             
             {/* 左側：卦象繪製與大圖標 (佔 3 欄) */}
             <div className="md:col-span-3 flex flex-col items-center bg-black/30 border border-white/5 p-6 rounded-3xl relative overflow-hidden select-none">
-              <div className="absolute top-2 left-2 text-[9px] text-neutral-500 font-mono">第 {gua.id} 卦</div>
-              <div className="text-[10px] text-neutral-500 font-serif mb-2">上{shangName}下{xiaName}</div>
-              <div className="text-xl font-bold text-gold-400 font-serif tracking-widest">{gua.name}</div>
+              <div className="absolute top-2 left-2 text-[9px] text-neutral-500 font-mono" style={{fontSize: `${Math.max(fontSize - 5, 8)}px`}}>第 {gua.id} 卦</div>
+              <div className="text-[10px] text-neutral-500 font-serif mb-2" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>上{shangName}下{xiaName}</div>
+              <div className="text-xl font-bold text-gold-400 font-serif tracking-widest" style={{fontSize: `${fontSize + 2}px`}}>{gua.name}</div>
               
               {/* 六爻繪製 */}
               <div className="flex flex-col gap-3 w-full py-6 max-w-[120px] items-center justify-center">
@@ -3274,13 +3277,13 @@ ${aiAnalysis?.health || '演算中...'}
             <div className="md:col-span-9 space-y-6">
               <div className="border border-gold-500/20 bg-gradient-to-r from-gold-500/[0.03] to-transparent p-6 rounded-3xl space-y-3 relative overflow-hidden">
                 <div className="absolute -top-10 -right-10 text-9xl text-white/[0.01] font-serif select-none pointer-events-none">{gua.symbol}</div>
-                <h3 className="text-base font-bold text-gold-400 font-serif flex items-center gap-1.5">
+                <h3 className="text-base font-bold text-gold-400 font-serif flex items-center gap-1.5" style={{fontSize: `${fontSize}px`}}>
                   卦辭與《大象傳》
                 </h3>
-                <p className="text-sm font-bold text-neutral-200 font-serif leading-relaxed pl-3 border-l-2 border-gold-500/50">
+                <p className="text-sm font-bold text-neutral-200 font-serif leading-relaxed pl-3 border-l-2 border-gold-500/50" style={{fontSize: `${fontSize}px`}}>
                   {gua.judgment}
                 </p>
-                <p className="text-xs text-neutral-400 font-serif leading-relaxed italic pl-3 border-l-2 border-gold-500/20">
+                <p className="text-xs text-neutral-400 font-serif leading-relaxed italic pl-3 border-l-2 border-gold-500/20" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>
                   {gua.xiang}
                 </p>
               </div>
@@ -3293,8 +3296,8 @@ ${aiAnalysis?.health || '演算中...'}
                       {icons[vKey] || <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-gold-400 font-serif">{vKey}</h4>
-                      <p className="text-xs text-neutral-300 font-serif leading-relaxed mt-1 text-justify">{gua.verses[vKey]}</p>
+                      <h4 className="text-xs font-bold text-gold-400 font-serif" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>{vKey}</h4>
+                      <p className="text-xs text-neutral-300 font-serif leading-relaxed mt-1 text-justify" style={{fontSize: `${Math.max(fontSize - 1, 11)}px`}}>{gua.verses[vKey]}</p>
                     </div>
                   </div>
                 ))}
@@ -3306,12 +3309,12 @@ ${aiAnalysis?.health || '演算中...'}
           {/* 詳細解讀段落 */}
           {gua.description && gua.description.length > 0 && (
             <div className="glass-card p-6 md:p-8 rounded-[2.5rem] space-y-6">
-              <h3 className="text-sm font-bold text-gold-400 font-serif border-b border-white/5 pb-3">
+              <h3 className="text-sm font-bold text-gold-400 font-serif border-b border-white/5 pb-3" style={{fontSize: `${fontSize}px`}}>
                 📖 卦義深層解析
               </h3>
               <div className="space-y-4">
                 {gua.description.map((p, idx) => (
-                  <p key={idx} className="text-xs sm:text-sm text-neutral-300 leading-relaxed font-serif text-justify indent-6">
+                  <p key={idx} className="text-xs sm:text-sm text-neutral-300 leading-relaxed font-serif text-justify indent-6" style={{fontSize: `${fontSize}px`}}>
                     {p}
                   </p>
                 ))}
