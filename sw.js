@@ -1,10 +1,11 @@
-const CACHE_NAME = 'plum-divination-v20';
+const CACHE_NAME = 'plum-divination-v23';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './gua_data.js',
   './shaoyong_plum.jpg',
   './邵康節.png',
   // CDN resources

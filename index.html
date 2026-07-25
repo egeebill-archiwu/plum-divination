@@ -84,13 +84,16 @@
             }));
           }).then(function() {
             alert('系統快取及歷史紀錄已清除成功！正在重新載入系統...');
-            location.reload(true);
+            // 使用時間戳參數進行強刷，繞過 iOS 設備與 PWA 容器的 HTTP 頑固快取
+            var targetUrl = window.location.origin + window.location.pathname + '?v=' + Date.now();
+            window.location.replace(targetUrl);
           }).catch(function(err) {
             alert('快取清除失敗，請嘗試手動重新整理網頁: ' + err);
           });
         } else {
           alert('本設備不支援 Cache 控制，已重啟網頁...');
-          location.reload(true);
+          var targetUrl = window.location.origin + window.location.pathname + '?v=' + Date.now();
+          window.location.replace(targetUrl);
         }
       };
 
@@ -125,6 +128,9 @@
   <!-- cnchar for character stroke counting -->
   <script src="https://cdn.jsdelivr.net/npm/cnchar/cnchar.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/cnchar-trad/cnchar.trad.min.js"></script>
+  
+  <!-- 易經六十四卦卦義資料庫 -->
+  <script src="./gua_data.js"></script>
 
   <script>
     tailwind.config = {
@@ -764,6 +770,8 @@
       const [copied, setCopied] = useState(false);
       const [showInfo, setShowInfo] = useState(false);
       const [infoTab, setInfoTab] = useState('general'); // 'general', 'time', 'number', 'char', 'random', 'coin'
+      const [currentView, setCurrentView] = useState('main'); // 'main', 'dictionary', 'detail'
+      const [selectedGuaId, setSelectedGuaId] = useState(null);
       const [showSettings, setShowSettings] = useState(false);
       const [selectedHistory, setSelectedHistory] = useState(null);
       const [isPlayingVideo, setIsPlayingVideo] = useState(false);
@@ -1071,38 +1079,6 @@
         return { status: '未知', desc: '五行屬性交互影響複雜，宜審慎判斷。', score: 50 };
       };
 
-      // 八卦線條對照表 (從初爻至三爻)
-      const getTrigramLines = (name) => {
-        switch (name) {
-          case '乾': return [1, 1, 1];
-          case '兌': return [1, 1, 0];
-          case '離': return [1, 0, 1];
-          case '震': return [1, 0, 0];
-          case '巽': return [0, 1, 1];
-          case '坎': return [0, 1, 0];
-          case '艮': return [0, 0, 1];
-          case '坤': return [0, 0, 0];
-          default: return [1, 1, 1];
-        }
-      };
-
-      // 取得六爻陣列 (初爻至上爻，共6爻)
-      const getHexagramLines = (shangName, xiaName) => {
-        return [...getTrigramLines(xiaName), ...getTrigramLines(shangName)];
-      };
-
-      // 根據6個爻的二進制陣列查找八卦
-      const getTrigramFromLines = (lines) => {
-        const key = lines.join(',');
-        if (key === '1,1,1') return BAGUA.find(b => b.name === '乾');
-        if (key === '1,1,0') return BAGUA.find(b => b.name === '兌');
-        if (key === '1,0,1') return BAGUA.find(b => b.name === '離');
-        if (key === '1,0,0') return BAGUA.find(b => b.name === '震');
-        if (key === '0,1,1') return BAGUA.find(b => b.name === '巽');
-        if (key === '0,1,0') return BAGUA.find(b => b.name === '坎');
-        if (key === '0,0,1') return BAGUA.find(b => b.name === '艮');
-        return BAGUA.find(b => b.name === '坤');
-      };
 
       // 繁體字筆劃計算安全包裝
       const getCharStrokeCount = (char) => {
@@ -1836,7 +1812,8 @@ ${aiAnalysis?.health || '演算中...'}
 
 
           {/* 主體布局：響應式雙欄 (Desktop side-by-side, Mobile single-column) */}
-          <main className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1" style={{fontSize: `${fontSize}px`}}>
+          {currentView === 'main' ? (
+            <main className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1" style={{fontSize: `${fontSize}px`}}>
             
             {/* 左側：起卦操作與設定欄 (佔 5 欄) */}
             <section className="lg:col-span-5 space-y-6">
@@ -1895,8 +1872,9 @@ ${aiAnalysis?.health || '演算中...'}
                 ) : (
                   <>
                     <button 
-                      onClick={() => { setInfoTab('general'); setShowInfo(true); }}
+                      onClick={() => setCurrentView('dictionary')}
                       className="relative w-16 h-16 group hover:scale-105 transition-transform active:scale-95 outline-none mb-3"
+                      title="查看六十四卦卦義"
                     >
                       <div className="absolute inset-0 rounded-full border border-gold-500/20 border-dashed animate-spin-slow group-hover:border-gold-500/50"></div>
                       <div className="text-4xl flex items-center justify-center h-full drop-shadow-[0_0_15px_rgba(212,175,55,0.4)] group-hover:drop-shadow-[0_0_20px_rgba(212,175,55,0.7)] transition-all">☯</div>
@@ -2424,7 +2402,23 @@ ${aiAnalysis?.health || '演算中...'}
 
             </section>
 
-          </main>
+            </main>
+          ) : currentView === 'dictionary' ? (
+            <div className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 flex-grow" style={{fontSize: `${fontSize}px`}}>
+              <HexagramDictionary 
+                onSelectGua={(id) => { setSelectedGuaId(id); setCurrentView('detail'); }}
+                onBack={() => setCurrentView('main')}
+              />
+            </div>
+          ) : (
+            <div className="max-w-7xl mx-auto w-full px-4 lg:px-8 py-8 flex-grow" style={{fontSize: `${fontSize}px`}}>
+              <HexagramDetail 
+                guaId={selectedGuaId} 
+                onBack={() => setCurrentView('dictionary')}
+                onSelectGua={setSelectedGuaId}
+              />
+            </div>
+          )}
 
           {/* 說明彈窗 (Overlay Modal) */}
           {showInfo && (
@@ -2908,7 +2902,435 @@ ${aiAnalysis?.health || '演算中...'}
       );
     };
 
-    // 啟動渲染
+    // 八卦線條對照表 (從初爻至三爻)
+    const getTrigramLines = (name) => {
+      switch (name) {
+        case '乾': return [1, 1, 1];
+        case '兌': return [1, 1, 0];
+        case '離': return [1, 0, 1];
+        case '震': return [1, 0, 0];
+        case '巽': return [0, 1, 1];
+        case '坎': return [0, 1, 0];
+        case '艮': return [0, 0, 1];
+        case '坤': return [0, 0, 0];
+        default: return [1, 1, 1];
+      }
+    };
+
+    // 取得六爻陣列 (初爻至上爻，共6爻)
+    const getHexagramLines = (shangName, xiaName) => {
+      return [...getTrigramLines(xiaName), ...getTrigramLines(shangName)];
+    };
+
+    // 根據6個爻的二進制陣列查找八卦
+    const getTrigramFromLines = (lines) => {
+      const key = lines.join(',');
+      if (key === '1,1,1') return BAGUA.find(b => b.name === '乾');
+      if (key === '1,1,0') return BAGUA.find(b => b.name === '兌');
+      if (key === '1,0,1') return BAGUA.find(b => b.name === '離');
+      if (key === '1,0,0') return BAGUA.find(b => b.name === '震');
+      if (key === '0,1,1') return BAGUA.find(b => b.name === '巽');
+      if (key === '0,1,0') return BAGUA.find(b => b.name === '坎');
+      if (key === '0,0,1') return BAGUA.find(b => b.name === '艮');
+      return BAGUA.find(b => b.name === '坤');
+    };
+
+    // ==========================================
+    // 六十四卦卦義字典系統 (64 Hexagrams Dictionary)
+    // ==========================================
+
+    // 依據易學網/卦義名稱搜尋對應的 King Wen ID (1-64)
+    const getGuaIdByName = (cleanName) => {
+      let name = cleanName;
+      if (name === "無妄") name = "无妄";
+      if (name === "遁") name = "遯";
+      if (name === "恆") name = "恒";
+      
+      for (let id in window.GUA_EXPLANATIONS) {
+        const item = window.GUA_EXPLANATIONS[id];
+        if (item.name.startsWith(name)) {
+          return parseInt(id);
+        }
+      }
+      return null;
+    };
+
+    // 依據卦義名稱反查其上下卦之名，以繪製爻線圖
+    const getTrigramNamesByGuaName = (cleanName) => {
+      let searchName = cleanName;
+      if (searchName === "無妄" || searchName === "无妄") searchName = "無妄";
+      if (searchName === "遯" || searchName === "遯亨") searchName = "遁";
+      if (searchName === "恒" || searchName === "恒亨") searchName = "恆";
+      
+      for (let key in SIXTY_FOUR_GUA) {
+        if (SIXTY_FOUR_GUA[key] === searchName) {
+          return { shangName: key.substring(0, 1), xiaName: key.substring(1, 2) };
+        }
+      }
+      
+      // 模糊匹配 (前兩個字)
+      const shortName = searchName.substring(0, 2);
+      for (let key in SIXTY_FOUR_GUA) {
+        if (SIXTY_FOUR_GUA[key] === shortName || SIXTY_FOUR_GUA[key].startsWith(shortName) || shortName.startsWith(SIXTY_FOUR_GUA[key])) {
+          return { shangName: key.substring(0, 1), xiaName: key.substring(1, 2) };
+        }
+      }
+      return { shangName: "乾", xiaName: "乾" };
+    };
+
+    // 六十四卦卦義字典網格清單組件
+    const HexagramDictionary = ({ onSelectGua, onBack }) => {
+      const [searchQuery, setSearchQuery] = useState('');
+      const [viewMode, setViewMode] = useState('grid'); // 'grid' (8x8方陣), 'list' (64清單)
+
+      // 八卦定義 (先天八卦順序)
+      const trigrams = [
+        { name: '乾', nature: '天', symbol: '☰', num: 1 },
+        { name: '兌', nature: '澤', symbol: '☱', num: 2 },
+        { name: '離', nature: '火', symbol: '☲', num: 3 },
+        { name: '震', nature: '雷', symbol: '☳', num: 4 },
+        { name: '巽', nature: '風', symbol: '☴', num: 5 },
+        { name: '坎', nature: '水', symbol: '☵', num: 6 },
+        { name: '艮', nature: '山', symbol: '☶', num: 7 },
+        { name: '坤', nature: '地', symbol: '☷', num: 8 }
+      ];
+
+      // 搜尋篩選
+      const searchResults = Object.values(window.GUA_EXPLANATIONS || {}).filter(item => {
+        const query = searchQuery.trim();
+        if (!query) return false;
+        return (
+          item.name.includes(query) ||
+          item.symbol.includes(query) ||
+          item.judgment.includes(query) ||
+          (item.verses && Object.values(item.verses).some(val => val.includes(query)))
+        );
+      });
+
+      return (
+        <div className="space-y-6">
+          {/* 標題欄 */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gold-500/15 pb-5">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold font-serif text-gold-300 flex items-center gap-2">
+                <span className="text-gold-500">☯</span> 易經六十四卦卦義字典
+              </h2>
+              <p className="text-xs text-neutral-400 font-serif mt-1">
+                點選任何一個卦象，即可查看詳細卦辭、象傳、諸事/愛情/事業/財運斷辭與深層解析。
+              </p>
+            </div>
+            <button
+              onClick={onBack}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-gold-500/30 text-gold-300 hover:text-gold-200 hover:bg-gold-500/5 active:scale-95 transition-all text-xs font-serif self-start sm:self-auto"
+            >
+              ⬅ 返回占卜起卦
+            </button>
+          </div>
+
+          {/* 工具列：搜尋與切換 */}
+          <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div className="relative w-full max-w-md">
+              <span className="absolute inset-y-0 left-3 flex items-center text-neutral-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              </span>
+              <input
+                type="text"
+                placeholder="搜尋卦名、卦辭、關鍵字 (例如: 乾, 屯, 小吉)..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2.5 rounded-full bg-white/5 border border-white/10 text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-gold-500/50 text-xs font-serif transition-all"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute inset-y-0 right-3 flex items-center text-neutral-400 hover:text-neutral-200 text-xs"
+                >
+                  清除
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-serif border transition-all ${
+                  viewMode === 'grid' 
+                    ? 'border-gold-500/40 bg-gold-500/10 text-gold-300 font-bold' 
+                    : 'border-white/5 bg-white/5 text-neutral-400 hover:text-neutral-300'
+                }`}
+              >
+                ☯ 8x8 卦象方陣
+              </button>
+              <button
+                onClick={() => setViewMode('list')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-serif border transition-all ${
+                  viewMode === 'list' 
+                    ? 'border-gold-500/40 bg-gold-500/10 text-gold-300 font-bold' 
+                    : 'border-white/5 bg-white/5 text-neutral-400 hover:text-neutral-300'
+                }`}
+              >
+                📜 64 卦清單
+              </button>
+            </div>
+          </div>
+
+          {searchQuery ? (
+            /* 搜尋結果模式 */
+            <div className="space-y-4">
+              <h3 className="text-xs font-serif text-gold-400/80">搜尋結果 ({searchResults.length} 筆)：</h3>
+              {searchResults.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {searchResults.map(item => (
+                    <button
+                      key={item.id}
+                      onClick={() => onSelectGua(item.id)}
+                      className="glass-card hover:border-gold-500/40 p-4 text-left rounded-2xl flex flex-col justify-between group transition-all duration-300 active:scale-95"
+                    >
+                      <div className="flex justify-between items-start w-full">
+                        <span className="text-[10px] text-neutral-500 font-mono">第 {item.id} 卦</span>
+                        <span className="text-2xl text-gold-400 drop-shadow-[0_0_8px_rgba(212,175,55,0.2)] group-hover:scale-110 transition-all font-serif">{item.symbol}</span>
+                      </div>
+                      <div className="mt-2">
+                        <h4 className="text-sm font-bold text-gold-300 font-serif">{item.name}</h4>
+                        <p className="text-[10px] text-neutral-400 line-clamp-2 mt-1 font-serif leading-relaxed">{item.judgment}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="glass-card p-12 text-center rounded-3xl">
+                  <p className="text-neutral-500 text-xs font-serif">無符合的卦象或內容，請嘗試其他關鍵字。</p>
+                </div>
+              )}
+            </div>
+          ) : viewMode === 'grid' ? (
+            /* 8x8 方陣模式 (與易學網對齊) */
+            <div className="space-y-2">
+              <div className="flex justify-between text-[10px] text-neutral-500 font-serif">
+                <span>💡 手機版若畫面寬度不足，可左右滑動表格</span>
+                <span className="hidden sm:inline">縱行：下卦 (內卦) ． 橫行：上卦 (外卦)</span>
+              </div>
+              <div className="w-full overflow-x-auto border border-white/5 rounded-2xl bg-black/20 backdrop-blur-sm shadow-inner scrollbar-thin">
+                <table className="w-full min-w-[700px] border-collapse text-center">
+                  <thead>
+                    <tr className="border-b border-white/5 bg-white/5">
+                      <th className="p-3 border-r border-white/5 text-[10px] font-bold text-gold-500 font-serif w-[8%]">
+                        上卦 ➜<br/>下卦 ⬎
+                      </th>
+                      {trigrams.map(t => (
+                        <th key={t.num} className="p-2 border-r border-white/5 text-[10px] font-serif text-neutral-300 w-[11.5%]">
+                          <span className="text-xs block text-gold-400/90 leading-none">{t.symbol}</span>
+                          <span className="font-bold">{t.nature}{t.num}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trigrams.map((rowTrigram) => (
+                      <tr key={rowTrigram.num} className="border-b border-white/5 hover:bg-white/[0.02] transition-all">
+                        <td className="p-2 border-r border-white/5 font-bold text-[10px] font-serif text-neutral-300 bg-white/5 flex flex-col items-center justify-center min-h-[60px]">
+                          <span className="text-xs text-gold-400/90 leading-none">{rowTrigram.symbol}</span>
+                          <span>{rowTrigram.nature}{rowTrigram.num}</span>
+                        </td>
+                        {trigrams.map((colTrigram) => {
+                          const cleanName = SIXTY_FOUR_GUA[colTrigram.name + rowTrigram.name];
+                          const guaId = getGuaIdByName(cleanName);
+                          const item = window.GUA_EXPLANATIONS[guaId];
+                          return (
+                            <td key={colTrigram.num} className="p-1 border-r border-white/5 align-middle">
+                              {item ? (
+                                <button
+                                  onClick={() => onSelectGua(item.id)}
+                                  className="w-full h-full py-2.5 rounded-xl hover:bg-gold-500/10 border border-transparent hover:border-gold-500/30 flex flex-col items-center justify-center group active:scale-95 transition-all"
+                                >
+                                  <span className="text-[9px] text-neutral-500 font-mono group-hover:text-gold-400/80 leading-none">{item.id}. {item.symbol}</span>
+                                  <span className="text-xs font-bold text-gold-300 font-serif mt-1">{item.name}</span>
+                                </button>
+                              ) : (
+                                <div className="text-[10px] text-neutral-600 font-serif py-3">-</div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* 64清單模式 */
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {Object.values(window.GUA_EXPLANATIONS || {}).map(item => (
+                <button
+                  key={item.id}
+                  onClick={() => onSelectGua(item.id)}
+                  className="glass-card hover:border-gold-500/40 p-3 rounded-2xl flex flex-col items-center justify-center text-center group active:scale-95 transition-all duration-300"
+                >
+                  <span className="text-[9px] text-neutral-500 font-mono">{item.id}. {item.symbol}</span>
+                  <span className="text-xs font-bold text-gold-300 font-serif mt-1">{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // 六十四卦詳細說明頁組件
+    const HexagramDetail = ({ guaId, onBack, onSelectGua }) => {
+      const gua = window.GUA_EXPLANATIONS[guaId];
+      if (!gua) {
+        return (
+          <div className="text-center p-12">
+            <p className="text-red-400 font-serif text-xs">載入錯誤：找不到此卦象資訊。</p>
+            <button onClick={onBack} className="mt-4 text-xs text-gold-400 font-serif underline">返回清單</button>
+          </div>
+        );
+      }
+
+      const { shangName, xiaName } = getTrigramNamesByGuaName(gua.name);
+      const lines = getHexagramLines(shangName, xiaName);
+
+      // 卡片對照 Icon
+      const icons = {
+        '諸事': <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>,
+        '愛情': <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>,
+        '事業': <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 00-2 2z" /></svg>,
+        '財運': <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
+        '建議': <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+      };
+
+      // 導航前後卦
+      const prevGua = () => {
+        let prevId = guaId - 1;
+        if (prevId < 1) prevId = 64;
+        onSelectGua(prevId);
+      };
+
+      const nextGua = () => {
+        let nextId = guaId + 1;
+        if (nextId > 64) nextId = 1;
+        onSelectGua(nextId);
+      };
+
+      return (
+        <div className="space-y-8 animate-in fade-in duration-300">
+          {/* 上方導航列 */}
+          <div className="flex items-center justify-between border-b border-gold-500/15 pb-5">
+            <button
+              onClick={onBack}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-gold-500/30 text-gold-300 hover:text-gold-200 hover:bg-gold-500/5 active:scale-95 transition-all text-xs font-serif"
+            >
+              ⬅ 返回清單
+            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={prevGua}
+                className="px-3.5 py-1.5 rounded-full text-xs font-serif border border-white/5 bg-white/5 text-neutral-400 hover:text-neutral-300 hover:bg-white/10 active:scale-95 transition-all"
+              >
+                ◀ 上一卦
+              </button>
+              <button
+                onClick={nextGua}
+                className="px-3.5 py-1.5 rounded-full text-xs font-serif border border-white/5 bg-white/5 text-neutral-400 hover:text-neutral-300 hover:bg-white/10 active:scale-95 transition-all"
+              >
+                下一卦 ▶
+              </button>
+            </div>
+          </div>
+
+          {/* 主資訊展示區 */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+            
+            {/* 左側：卦象繪製與大圖標 (佔 3 欄) */}
+            <div className="md:col-span-3 flex flex-col items-center bg-black/30 border border-white/5 p-6 rounded-3xl relative overflow-hidden select-none">
+              <div className="absolute top-2 left-2 text-[9px] text-neutral-500 font-mono">第 {gua.id} 卦</div>
+              <div className="text-[10px] text-neutral-500 font-serif mb-2">上{shangName}下{xiaName}</div>
+              <div className="text-xl font-bold text-gold-400 font-serif tracking-widest">{gua.name}</div>
+              
+              {/* 六爻繪製 */}
+              <div className="flex flex-col gap-3 w-full py-6 max-w-[120px] items-center justify-center">
+                {lines.slice().reverse().map((line, revIdx) => {
+                  const actualIdx = 5 - revIdx;
+                  let lineStyle = "h-3 rounded-sm transition-all duration-300 bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 ";
+                  return (
+                    <div key={actualIdx} className="w-full relative flex items-center justify-center h-4">
+                      {line === 1 ? (
+                        <div className={`w-full ${lineStyle}`} />
+                      ) : (
+                        <div className="w-full flex justify-between">
+                          <div className={`w-[45%] ${lineStyle}`} />
+                          <div className={`w-[45%] ${lineStyle}`} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="text-5xl text-gold-500/90 font-serif drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]">{gua.symbol}</div>
+            </div>
+
+            {/* 右側：卦辭及各斷詞 (佔 9 欄) */}
+            <div className="md:col-span-9 space-y-6">
+              <div className="border border-gold-500/20 bg-gradient-to-r from-gold-500/[0.03] to-transparent p-6 rounded-3xl space-y-3 relative overflow-hidden">
+                <div className="absolute -top-10 -right-10 text-9xl text-white/[0.01] font-serif select-none pointer-events-none">{gua.symbol}</div>
+                <h3 className="text-base font-bold text-gold-400 font-serif flex items-center gap-1.5">
+                  卦辭與《大象傳》
+                </h3>
+                <p className="text-sm font-bold text-neutral-200 font-serif leading-relaxed pl-3 border-l-2 border-gold-500/50">
+                  {gua.judgment}
+                </p>
+                <p className="text-xs text-neutral-400 font-serif leading-relaxed italic pl-3 border-l-2 border-gold-500/20">
+                  {gua.xiang}
+                </p>
+              </div>
+
+              {/* 四事/建議網格 */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {Object.keys(gua.verses || {}).map(vKey => (
+                  <div key={vKey} className="glass-card p-4 rounded-2xl border border-white/5 flex gap-3 items-start hover:border-gold-500/20 transition-all duration-300">
+                    <div className="p-2 rounded-xl bg-gold-500/10 text-gold-400 flex-shrink-0">
+                      {icons[vKey] || <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.0" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-gold-400 font-serif">{vKey}</h4>
+                      <p className="text-xs text-neutral-300 font-serif leading-relaxed mt-1 text-justify">{gua.verses[vKey]}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
+
+          {/* 詳細解讀段落 */}
+          {gua.description && gua.description.length > 0 && (
+            <div className="glass-card p-6 md:p-8 rounded-[2.5rem] space-y-6">
+              <h3 className="text-sm font-bold text-gold-400 font-serif border-b border-white/5 pb-3">
+                📖 卦義深層解析
+              </h3>
+              <div className="space-y-4">
+                {gua.description.map((p, idx) => (
+                  <p key={idx} className="text-xs sm:text-sm text-neutral-300 leading-relaxed font-serif text-justify indent-6">
+                    {p}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 下方返回按鈕 */}
+          <div className="flex justify-center pt-4">
+            <button
+              onClick={onBack}
+              className="px-6 py-2.5 rounded-full border border-gold-500/30 text-gold-300 hover:text-gold-200 hover:bg-gold-500/5 active:scale-95 transition-all text-xs font-serif shadow-lg"
+            >
+              返回清單
+            </button>
+          </div>
+        </div>
+      );
+    };
     const container = document.getElementById('root');
     const root = ReactDOM.createRoot(container);
     root.render(<PlumBlossomApp />);
