@@ -3270,7 +3270,6 @@ ${aiAnalysis?.health || '演算中...'}
                   );
                 })}
               </div>
-              <div className="text-5xl text-gold-500/90 font-serif drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]">{gua.symbol}</div>
             </div>
 
             {/* 右側：卦辭及各斷詞 (佔 9 欄) */}
@@ -3313,11 +3312,13 @@ ${aiAnalysis?.health || '演算中...'}
                 📖 卦義深層解析
               </h3>
               <div className="space-y-4">
-                {gua.description.map((p, idx) => (
-                  <p key={idx} className="text-xs sm:text-sm text-neutral-300 leading-relaxed font-serif text-justify indent-6" style={{fontSize: `${fontSize}px`}}>
-                    {p}
-                  </p>
-                ))}
+                {gua.description
+                  .filter(p => !p.includes("閱讀本卦英文版"))
+                  .map((p, idx) => (
+                    <p key={idx} className="text-xs sm:text-sm text-neutral-300 leading-relaxed font-serif text-justify indent-6" style={{fontSize: `${fontSize}px`}}>
+                      {p}
+                    </p>
+                  ))}
               </div>
             </div>
           )}
