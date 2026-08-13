@@ -401,6 +401,17 @@
       "坤乾": "泰", "坤兌": "臨", "坤離": "明夷", "坤震": "復", "坤巽": "升", "坤坎": "師", "坤艮": "謙", "坤坤": "坤"
     };
 
+    // 易經六十四卦標準乾淨卦名對照表 (依據 King Wen 卦序，1-64)
+    const GUA_CLEAN_NAMES = [
+      "乾", "坤", "屯", "蒙", "需", "訟", "師", "比", "小畜", "履", 
+      "泰", "否", "同人", "大有", "謙", "豫", "隨", "蠱", "臨", "觀", 
+      "噬嗑", "賁", "剝", "復", "無妄", "大畜", "頤", "大過", "坎", "離", 
+      "咸", "恆", "遁", "大壯", "晉", "明夷", "家人", "睽", "蹇", "解", 
+      "損", "益", "夬", "姤", "萃", "升", "困", "井", "革", "鼎", 
+      "震", "艮", "漸", "歸妹", "豐", "旅", "巽", "兌", "渙", "節", 
+      "中孚", "小過", "既濟", "未濟"
+    ];
+
     // 八卦基礎屬性定義
     const BAGUA = [
       { name: '乾', nature: '天', element: '金', number: 1, symbol: '☰' },
@@ -764,6 +775,7 @@
       });
       
       const [result, setResult] = useState(null);
+      const [lastDivinedKey, setLastDivinedKey] = useState(null);
       const [isAnimating, setIsAnimating] = useState(false);
       const [tickerGua, setTickerGua] = useState({ s: '☰', x: '☷' });
       const [aiAnalysis, setAiAnalysis] = useState(null);
@@ -1292,6 +1304,10 @@
 
       // 開始起卦與運算
       const handleDivination = async () => {
+        // 紀錄本次已占卜的輸入特徵，以維持一事不二問
+        const currentKey = `${mode}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
+        setLastDivinedKey(currentKey);
+
         let n1, n2, n3;
         let detailsText = "";
         
@@ -1694,6 +1710,7 @@
         setNums({ n1: '', n2: '', n3: '' });
         setCharText('');
         setQuestion('');
+        setLastDivinedKey(null);
         setCopied(false);
         setSelectedHistory(null);
         setTossStep(0);
@@ -2038,29 +2055,43 @@ ${aiAnalysis?.health || '演算中...'}
                   </div>
 
                   {/* 開始按鈕 */}
-                  {mode !== 'coin' && (
-                    <button 
-                      onClick={handleDivination}
-                      disabled={
-                        isAnimating || 
-                        (mode === 'number' && (!nums.n1 || !nums.n2 || !nums.n3)) ||
-                        (mode === 'char' && charText.trim().length === 0)
-                      }
-                      className="w-full mt-2 btn-shimmer active:scale-[0.98] text-[#1c180b] font-bold py-4 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-20 text-sm tracking-widest font-serif"
-                    >
-                      {isAnimating ? (
-                        <>
-                          <svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H18.5" /></svg>
-                          正在推演天機...
-                        </>
-                      ) : (
-                        <>
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-                          開始深度占卜
-                        </>
-                      )}
-                    </button>
-                  )}
+                  {mode !== 'coin' && (() => {
+                    const currentKey = `${mode}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
+                    const isAlreadyDivined = lastDivinedKey === currentKey;
+                    const buttonClass = isAlreadyDivined
+                      ? "w-full mt-2 border border-gold-500/40 text-gold-500/60 bg-transparent py-4 rounded-xl flex items-center justify-center gap-2 text-sm tracking-widest font-serif cursor-not-allowed select-none"
+                      : "w-full mt-2 btn-shimmer active:scale-[0.98] text-[#1c180b] font-bold py-4 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-20 text-sm tracking-widest font-serif";
+                    
+                    return (
+                      <button 
+                        onClick={handleDivination}
+                        disabled={
+                          isAnimating || 
+                          isAlreadyDivined ||
+                          (mode === 'number' && (!nums.n1 || !nums.n2 || !nums.n3)) ||
+                          (mode === 'char' && charText.trim().length === 0)
+                        }
+                        className={buttonClass}
+                      >
+                        {isAnimating ? (
+                          <>
+                            <svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H18.5" /></svg>
+                            正在推演天機...
+                          </>
+                        ) : isAlreadyDivined ? (
+                          <>
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            已占卜（一事不二問）
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                            開始深度占卜
+                          </>
+                        )}
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -2790,7 +2821,7 @@ ${aiAnalysis?.health || '演算中...'}
               )}
               <svg
                 className={`w-4 h-4 text-gold-500/60 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
-                fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" viewBox="0 24 24"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
               </svg>
@@ -3093,7 +3124,7 @@ ${aiAnalysis?.health || '演算中...'}
                         <span className="text-2xl text-gold-400 drop-shadow-[0_0_8px_rgba(212,175,55,0.2)] group-hover:scale-110 transition-all font-serif">{item.symbol}</span>
                       </div>
                       <div className="mt-2">
-                        <h4 className="text-sm font-bold text-gold-300 font-serif" style={{fontSize: `${fontSize}px`}}>{item.name}</h4>
+                        <h4 className="text-sm font-bold text-gold-300 font-serif" style={{fontSize: `${fontSize}px`}}>{GUA_CLEAN_NAMES[item.id - 1]}</h4>
                         <p className="text-[10px] text-neutral-400 line-clamp-2 mt-1 font-serif leading-relaxed" style={{fontSize: `${Math.max(fontSize - 2, 9)}px`}}>{item.judgment}</p>
                       </div>
                     </button>
@@ -3146,7 +3177,7 @@ ${aiAnalysis?.health || '演算中...'}
                                   className="w-full h-full py-2.5 rounded-xl hover:bg-gold-500/10 border border-transparent hover:border-gold-500/30 flex flex-col items-center justify-center group active:scale-95 transition-all"
                                 >
                                   <span className="text-[9px] text-neutral-500 font-mono group-hover:text-gold-400/80 leading-none" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>{item.id}. {item.symbol}</span>
-                                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{item.name}</span>
+                                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{cleanName}</span>
                                 </button>
                               ) : (
                                 <div className="text-[10px] text-neutral-600 font-serif py-3">-</div>
@@ -3170,7 +3201,7 @@ ${aiAnalysis?.health || '演算中...'}
                   className="glass-card hover:border-gold-500/40 p-3 rounded-2xl flex flex-col items-center justify-center text-center group active:scale-95 transition-all duration-300"
                 >
                   <span className="text-[9px] text-neutral-500 font-mono" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>{item.id}. {item.symbol}</span>
-                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{item.name}</span>
+                  <span className="text-xs font-bold text-gold-300 font-serif mt-1" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>{GUA_CLEAN_NAMES[item.id - 1]}</span>
                 </button>
               ))}
             </div>
@@ -3191,7 +3222,8 @@ ${aiAnalysis?.health || '演算中...'}
         );
       }
 
-      const { shangName, xiaName } = getTrigramNamesByGuaName(gua.name);
+      const cleanName = GUA_CLEAN_NAMES[gua.id - 1];
+      const { shangName, xiaName } = getTrigramNamesByGuaName(cleanName);
       const lines = getHexagramLines(shangName, xiaName);
 
       // 卡片對照 Icon
@@ -3249,7 +3281,7 @@ ${aiAnalysis?.health || '演算中...'}
             <div className="md:col-span-3 flex flex-col items-center bg-black/30 border border-white/5 p-6 rounded-3xl relative overflow-hidden select-none">
               <div className="absolute top-2 left-2 text-[9px] text-neutral-500 font-mono" style={{fontSize: `${Math.max(fontSize - 5, 8)}px`}}>第 {gua.id} 卦</div>
               <div className="text-[10px] text-neutral-500 font-serif mb-2" style={{fontSize: `${Math.max(fontSize - 4, 8)}px`}}>上{shangName}下{xiaName}</div>
-              <div className="text-xl font-bold text-gold-400 font-serif tracking-widest" style={{fontSize: `${fontSize + 2}px`}}>{gua.name}</div>
+              <div className="text-xl font-bold text-gold-400 font-serif tracking-widest" style={{fontSize: `${fontSize + 2}px`}}>{cleanName}</div>
               
               {/* 六爻繪製 */}
               <div className="flex flex-col gap-3 w-full py-6 max-w-[120px] items-center justify-center">

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plum-divination-v25';
+const CACHE_NAME = 'plum-divination-v26';
 const ASSETS = [
   './',
   './index.html',
