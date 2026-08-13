@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plum-divination-v26';
+const CACHE_NAME = 'plum-divination-v27';
 const ASSETS = [
   './',
   './index.html',
@@ -51,7 +51,8 @@ self.addEventListener('fetch', (e) => {
 
   // Bypass service worker for video files (mp4) to support native range requests on Safari/Chrome
   if (e.request.url.endsWith('.mp4') || e.request.url.includes('.mp4')) {
-    return; // Let the browser handle the fetch natively!
+    e.respondWith(fetch(e.request));
+    return;
   }
 
   // Bypass cache for Gemini AI APIs
