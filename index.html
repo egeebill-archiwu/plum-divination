@@ -530,7 +530,7 @@
     // ==========================================
     // XG-004 原創第二版穩定跨版儲存機制：永久固定儲存鍵、自動安全承接 V2 舊版設定（絕不觸碰原創 V1 鍵名）
     // ==========================================
-    const V2_BUILD_VERSION = 'MEIHUA-XG-004-CORR-04-RELEASE';
+    const V2_BUILD_VERSION = 'MEIHUA-XG-004-CORR-05';
     const V2_STORAGE_KEYS = {
       FONT_SIZE: 'meihua_v2_stable_font_size',
       API_KEY: 'meihua_v2_stable_gemini_api_key',
@@ -3288,10 +3288,11 @@ ${aiAnalysis[activeAspect] || ''}
 
           {/* 說明彈窗 (Overlay Modal) */}
           {showInfo && (
-            <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+            <div data-testid="info-modal" className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
               <div className="glass-card max-w-2xl w-full rounded-[2.5rem] p-6 sm:p-8 space-y-6 relative max-h-[85vh] overflow-y-auto">
                 <button 
                   onClick={() => setShowInfo(false)}
+                  aria-label="關閉說明"
                   className="absolute top-4 right-4 text-neutral-400 hover:text-neutral-200 p-2"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -3299,7 +3300,7 @@ ${aiAnalysis[activeAspect] || ''}
                 
                 <div className="text-center space-y-2">
                   <span className="text-4xl text-gold-500">☯</span>
-                  <h3 className="text-lg font-bold font-serif text-gold-300">《梅花易數》起卦原理說明</h3>
+                  <h3 data-testid="info-modal-title" className="font-bold font-serif text-gold-300" style={{fontSize: `${fontSize + 4}px`}}>《梅花易數》起卦原理說明</h3>
                   <div className="h-px w-12 bg-gold-500/20 mx-auto"></div>
                 </div>
 
@@ -3316,7 +3317,8 @@ ${aiAnalysis[activeAspect] || ''}
                     <button
                       key={tabKey}
                       onClick={() => setInfoTab(tabKey)}
-                      className={`text-xs px-3.5 py-1.5 rounded-full transition-all border ${
+                      style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}
+                      className={`px-3.5 py-1.5 rounded-full transition-all border ${
                         infoTab === tabKey 
                           ? 'bg-gold-500/10 text-gold-300 font-bold border-gold-500/30 shadow-[0_0_8px_rgba(212,175,55,0.2)]' 
                           : 'bg-black/20 text-neutral-400 border-white/5 hover:text-neutral-200'
@@ -3327,7 +3329,7 @@ ${aiAnalysis[activeAspect] || ''}
                   ))}
                 </div>
 
-                <div className="space-y-4 text-xs text-neutral-300 font-serif leading-relaxed text-justify">
+                <div data-testid="info-modal-body" className="space-y-4 text-neutral-300 font-serif leading-relaxed text-justify" style={{fontSize: `${fontSize}px`}}>
                   {infoTab === 'general' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
                       <div className="relative w-full rounded-2xl overflow-hidden border border-gold-500/20 shadow-md mb-4 bg-black/40">
@@ -3346,7 +3348,7 @@ ${aiAnalysis[activeAspect] || ''}
                         起卦後會產生一個「動爻」。動爻所在的八卦為<strong>用卦（用）</strong>，代表要求占的事物或外在環境；沒有動爻的卦為<strong>體卦（體）</strong>，代表自己。
                         透過兩者的五行屬性生剋關係來判定吉凶：
                       </p>
-                      <ul className="list-disc pl-5 space-y-1.5 text-neutral-400">
+                      <ul className="list-disc pl-5 space-y-1.5 text-neutral-400" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                         <li><strong className="text-gold-500/80">用生體 (大吉)：</strong> 事情發展對自己大為有利，多有貴人助。</li>
                         <li><strong className="text-gold-500/80">體克用 (小吉)：</strong> 自身克制事物，代表雖有難度但終能克服獲利。</li>
                         <li><strong className="text-gold-500/80">體用比和 (吉)：</strong> 雙方五行相同，代表平穩順遂、多助。</li>
@@ -3362,13 +3364,13 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'time' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="text-sm font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2">🕰️ 時間起卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🕰️ 時間起卦原理</h4>
                       <p>
                         時間起卦法是依據占卜當下的「陽曆時間」，自動轉換為傳統的「農曆日期」與「時辰地支」來進行起卦。這是《梅花易數》中最經典、最常用的起卦法門，體現了「天人合一、隨機應兆」的核心思想。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-2">
-                        <strong className="text-gold-500/90 text-xs">運算公式：</strong>
-                        <ul className="list-disc pl-5 space-y-1.5 text-neutral-400 text-[11px]">
+                        <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>運算公式：</strong>
+                        <ul className="list-disc pl-5 space-y-1.5 text-neutral-400" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                           <li><strong className="text-neutral-300">上卦數</strong> = (農曆年支數 + 農曆月 + 農曆日) ÷ 8 ➔ 求餘數。</li>
                           <li><strong className="text-neutral-300">下卦數</strong> = (農曆年支數 + 農曆月 + 農曆日 + 時辰地支數) ÷ 8 ➔ 求餘數。</li>
                           <li><strong className="text-neutral-300">動爻數</strong> = (農曆年支數 + 農曆月 + 農曆日 + 時辰地支數) ÷ 6 ➔ 求餘數。</li>
@@ -3376,8 +3378,8 @@ ${aiAnalysis[activeAspect] || ''}
                         </ul>
                       </div>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-2">
-                        <strong className="text-gold-500/90 text-xs">地支數對照表：</strong>
-                        <div className="grid grid-cols-6 gap-2 text-[11px] text-center text-neutral-300 font-serif">
+                        <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>地支數對照表：</strong>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-neutral-300 font-serif" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                           <div className="bg-white/5 p-1 rounded">子 (1)</div>
                           <div className="bg-white/5 p-1 rounded">丑 (2)</div>
                           <div className="bg-white/5 p-1 rounded">寅 (3)</div>
@@ -3397,13 +3399,13 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'number' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="text-sm font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2">🔢 數字起卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🔢 數字起卦原理</h4>
                       <p>
                         數字起卦法基於「萬物皆有數」的原理。當求占者心中默念問題時，隨機想到的三組數字，即代表了當前特定時空下的心靈投影與能量狀態。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-2">
-                        <strong className="text-gold-500/90 text-xs">運算公式：</strong>
-                        <ul className="list-disc pl-5 space-y-1.5 text-neutral-400 text-[11px]">
+                        <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>運算公式：</strong>
+                        <ul className="list-disc pl-5 space-y-1.5 text-neutral-400" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                           <li><strong className="text-neutral-300">上卦數</strong> = 第一組隨機數 ÷ 8 ➔ 求餘數，對應先天八卦。</li>
                           <li><strong className="text-neutral-300">下卦數</strong> = 第二組隨機數 ÷ 8 ➔ 求餘數，對應先天八卦。</li>
                           <li><strong className="text-neutral-300">動爻數</strong> = 第三組隨機數 ÷ 6 ➔ 求餘數，決定第幾爻發動（發生轉變）。</li>
@@ -3418,20 +3420,20 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'char' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="text-sm font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2">🔤 文字起卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🔤 文字起卦原理</h4>
                       <p>
                         漢字具有象形、會意與五行屬性，文字起卦是將漢字的 **繁體筆劃數** 轉換為天機神數的預測法門。本系統內置精準字庫，能自動計算用戶所輸入漢字的精準繁體筆劃。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-3">
                         <div>
-                          <strong className="text-gold-500/90 text-xs">1. 單字占起卦法：</strong>
-                          <p className="text-neutral-400 text-[11px] pl-2 mt-1 leading-relaxed">
+                          <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>1. 單字占起卦法：</strong>
+                          <p className="text-neutral-400 pl-2 mt-1 leading-relaxed" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                             單字之筆劃數為上卦數；起卦時辰地支數為下卦數；(單字筆劃 + 時辰地支數) ÷ 6 的餘數為動爻。
                           </p>
                         </div>
                         <div>
-                          <strong className="text-gold-500/90 text-xs">2. 多字占起卦法：</strong>
-                          <p className="text-neutral-400 text-[11px] pl-2 mt-1 leading-relaxed">
+                          <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>2. 多字占起卦法：</strong>
+                          <p className="text-neutral-400 pl-2 mt-1 leading-relaxed" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                             將文字拆為前後兩部分（若字數為奇數，前段字數少一字，後段多一字，即「前輕後重」、「天輕地重」）。
                             前段筆劃總和為上卦；後段筆劃總和為下卦；(總筆劃數 + 時辰地支數) ÷ 6 的餘數為動爻。
                           </p>
@@ -3442,13 +3444,13 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'random' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="text-sm font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2">🌀 感應起卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🌀 感應起卦原理</h4>
                       <p>
                         感應起卦法（又稱隨機起卦或每日運勢起卦）遵循「動靜莫測，唯心感通」的原則。當求占者心中無特定起卦素材，亦無時間或文字線索時，以完全隨機的數值映射天地運行的態勢。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-2">
-                        <strong className="text-gold-500/90 text-xs">運行機制：</strong>
-                        <p className="text-neutral-400 text-[11px] leading-relaxed">
+                        <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>運行機制：</strong>
+                        <p className="text-neutral-400 leading-relaxed" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                           系統在用戶點擊的瞬間，在背景隨機抽取三組靈動數，分別對應上卦、下卦與動爻。
                           這能最真實地反映當前宇宙微觀狀態的瞬時漲落，適用於快速測算當前或今日之綜合運勢。
                         </p>
@@ -3458,32 +3460,32 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'coin' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="text-sm font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2">🪙 六爻金錢卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🪙 六爻金錢卦原理</h4>
                       <p>
                         金錢卦源於周易的古老卜筮儀式，又稱「六爻金錢占」。它藉由搖動龜殼（象徵天圓地方的宇宙容器）與擲出三枚金色銅錢（代表天、地、人三才），進行連續六次投擲，從下到上（初爻到上爻）生成六爻。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-2">
-                        <strong className="text-gold-500/90 text-xs">每次投擲結果映射：</strong>
-                        <div className="grid grid-cols-2 gap-3 text-[11px] text-neutral-300 font-serif">
+                        <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>每次投擲結果映射：</strong>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-neutral-300 font-serif" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
                             <span className="text-gold-400 font-bold">3 個正面 ➔ 老陽 (—o—)</span>
-                            <span className="text-[10px] text-neutral-500 mt-1">動爻。本卦為陽爻，變卦中翻轉變為陰爻。</span>
+                            <span className="text-neutral-500 mt-1" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>動爻。本卦為陽爻，變卦中翻轉變為陰爻。</span>
                           </div>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
                             <span className="text-gold-400 font-bold">2 個正面 1 個反面 ➔ 少陰 (— —)</span>
-                            <span className="text-[10px] text-neutral-500 mt-1">靜爻。本卦為陰爻，變卦中保持不變。</span>
+                            <span className="text-neutral-500 mt-1" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>靜爻。本卦為陰爻，變卦中保持不變。</span>
                           </div>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
                             <span className="text-gold-400 font-bold">1 個正面 2 個反面 ➔ 少陽 (———)</span>
-                            <span className="text-[10px] text-neutral-500 mt-1">靜爻。本卦為陽爻，變卦中保持不變。</span>
+                            <span className="text-neutral-500 mt-1" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>靜爻。本卦為陽爻，變卦中保持不變。</span>
                           </div>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
                             <span className="text-gold-400 font-bold">3 個反面 ➔ 老陰 (—x—)</span>
-                            <span className="text-[10px] text-neutral-500 mt-1">動爻。本卦為陰爻，變卦中翻轉變為陽爻。</span>
+                            <span className="text-neutral-500 mt-1" style={{fontSize: `${Math.max(fontSize - 2, 10)}px`}}>動爻。本卦為陰爻，變卦中翻轉變為陽爻。</span>
                           </div>
                         </div>
                       </div>
-                      <p className="text-neutral-400 text-xs text-justify">
+                      <p className="text-neutral-400 text-justify">
                         六次投擲完成後，系統會提取前三次為下卦（內卦），後三次為上卦（外卦）。老陽與老陰為「動爻」（變爻），所處的位置即為卦象生變的關鍵，預示了事物當前的本質（本卦）以及未來的演變結局（變卦）。
                       </p>
                     </div>
@@ -3551,15 +3553,15 @@ ${aiAnalysis[activeAspect] || ''}
       const guaName = getGuaName(shangGua, xiaGua);
 
       return (
-        <div className="flex flex-col items-center bg-black/30 border border-white/5 p-4 sm:p-5 rounded-2xl relative overflow-hidden select-none">
+        <div className="flex flex-col items-center bg-black/30 border border-white/5 px-2.5 py-4 sm:p-5 rounded-2xl relative overflow-hidden select-none">
           
           <div className="text-center mb-3">
             <span className="text-[10px] text-neutral-500 font-serif block">{subTitle}</span>
             <span className="text-xs font-bold text-gold-400 font-serif tracking-widest">{title}</span>
           </div>
 
-          {/* 畫出六爻 (從上往下畫，爻順序是上爻(5)在頂，初爻(0)在底) */}
-          <div className="flex flex-col gap-2.5 w-full py-4 max-w-[120px] items-center justify-center">
+          {/* 畫出六爻 (從上往下畫，爻順序是上爻(5)在頂，初爻(0)在底)；手機預留右側空間防止動／變標識遭裁切 */}
+          <div className="flex flex-col gap-2.5 w-full py-4 max-w-[120px] items-center justify-center pr-3.5 sm:pr-0">
             {lines.slice().reverse().map((line, revIdx) => {
               const actualIdx = 5 - revIdx; // 爻在原 lines 陣列中的真正索引 (0-5)
               const isMovingLine = movingYao !== undefined && (actualIdx === movingYao - 1);
@@ -3586,7 +3588,10 @@ ${aiAnalysis[activeAspect] || ''}
                   )}
                   {/* 動爻的標識 */}
                   {isMovingLine && (
-                    <span className="absolute -right-5 text-[8px] text-yellow-400 font-bold animate-pulse">
+                    <span
+                      data-testid={isChangedGua ? 'hexagram-changed-badge' : 'hexagram-moving-badge'}
+                      className="absolute -right-3.5 sm:-right-5 text-[9px] sm:text-[8px] leading-none whitespace-nowrap text-yellow-400 font-bold animate-pulse"
+                    >
                       {isChangedGua ? '變' : '動'}
                     </span>
                   )}
