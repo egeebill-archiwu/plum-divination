@@ -1,83 +1,98 @@
-const CACHE_NAME = 'plum-divination-v27';
+const CACHE_PREFIX = 'plum-divination-v2-stable-';
+const CACHE_NAME = 'plum-divination-v2-stable-xg004-corr04-release';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './assets/tortoise_shell_ink.webp',
+  './assets/coin_front.png',
+  './assets/coin_back.png',
+  './vendor/react.production.min.js',
+  './vendor/react-dom.production.min.js',
+  './vendor/babel.min.js',
+  './vendor/tailwindcss.js',
+  './vendor/cnchar.min.js',
+  './vendor/cnchar.trad.min.js',
   './gua_data.js',
+  './zhouyi_yao_ci.js',
   './shaoyong_plum.jpg',
-  './邵康節.png',
-  // CDN resources
-  'https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;900&family=Outfit:wght@300;400;500;700&display=swap',
-  'https://unpkg.com/react@18/umd/react.production.min.js',
-  'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
-  'https://unpkg.com/@babel/standalone@7/babel.min.js',
-  'https://cdn.tailwindcss.com',
-  'https://cdn.jsdelivr.net/npm/cnchar/cnchar.min.js',
-  'https://cdn.jsdelivr.net/npm/cnchar-trad/cnchar.trad.min.js'
+  './邵康節.png'
 ];
 
-// Install Event - Pre-cache all core assets
+// Install Event - Force fresh fetch of all V2 assets into versioned cache before skipWaiting
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[Service Worker] Caching static assets & CDNs');
-      return cache.addAll(ASSETS);
+      return Promise.all(
+        ASSETS.map((assetUrl) =>
+          fetch(new Request(assetUrl, { cache: 'reload' })).then((res) => {
+            if (!res || !res.ok) {
+              throw new Error(`預快取資源失敗: ${assetUrl}`);
+            }
+            return cache.put(assetUrl, res);
+          })
+        )
+      );
     }).then(() => self.skipWaiting())
   );
 });
 
-// Activate Event - Clean up old version caches
+// Activate Event - Strictly clean up ONLY old V2 caches, never touching original V1 (plum-divination-v27) or other caches
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log('[Service Worker] Removing old cache:', key);
+          if ((key.startsWith(CACHE_PREFIX) || key.startsWith('plum-divination-xg004-')) && key !== CACHE_NAME) {
             return caches.delete(key);
           }
+          return Promise.resolve();
         })
       );
     }).then(() => self.clients.claim())
   );
 });
 
-// Fetch Event - Cache-First Strategy with Live API Bypass
+// Fetch Event - Strictly match ONLY from current CACHE_NAME; bypass MP4 and Gemini API
 self.addEventListener('fetch', (e) => {
-  // Only handle standard HTTP/HTTPS schemes
-  if (!e.request.url.startsWith('http')) return;
+  if (!e.request.url.startsWith('http') || e.request.method !== 'GET') return;
 
-  // Bypass service worker for video files (mp4) to support native range requests on Safari/Chrome
   if (e.request.url.endsWith('.mp4') || e.request.url.includes('.mp4')) {
     e.respondWith(fetch(e.request));
     return;
   }
 
-  // Bypass cache for Gemini AI APIs
   if (e.request.url.includes('generativelanguage.googleapis.com')) {
     e.respondWith(fetch(e.request));
     return;
   }
 
   e.respondWith(
-    caches.match(e.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(e.request).then((networkResponse) => {
-        // Only dynamically cache Google Font binary files (.woff2) to prevent cache poisoning
-        if (networkResponse.status === 200 && e.request.url.includes('fonts.gstatic.com')) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(e.request, responseToCache);
-          });
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.match(e.request, { ignoreVary: true }).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
         }
-        return networkResponse;
+        return cache.match(e.request.url, { ignoreVary: true }).then((byUrlResponse) => {
+          if (byUrlResponse) {
+            return byUrlResponse;
+          }
+          return fetch(e.request).then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200 && e.request.url.includes('fonts.gstatic.com')) {
+              const responseToCache = networkResponse.clone();
+              cache.put(e.request, responseToCache);
+            }
+            return networkResponse;
+          }).catch(() => {
+            if (e.request.mode === 'navigate') {
+              return cache.match('./index.html');
+            }
+            return undefined;
+          });
+        });
       });
-    }).catch(() => {
-      // Silent fail for network errors
     })
   );
 });

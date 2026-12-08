@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <title>梅花易數 ☯ 智能占卜系統</title>
+  <title>梅花易數 ☯ 智能占卜系統（原創第二版）</title>
   
   <!-- 系統啟動錯誤監測與應急復原工具 (System Load Error Boundary) -->
   <div id="error-display" style="display:none; padding: 24px; background: #0c0f0d; color: #ff6b6b; border: 3px solid #d4af37; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: fixed; top: 10%; left: 5%; right: 5%; z-index: 99999; border-radius: 20px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.7); max-width: 600px; margin: 0 auto;">
@@ -59,41 +59,51 @@
         showUI('非同步錯誤: ' + reason);
       });
       
-      // 4. 快取清除與重設工具
+      // 4. 快取清除與重設工具（第二版穩定架構：僅清除 V2 快取與歷史，保留金鑰與模型設定，且絕不影響原版 V1）
       window.clearSystemCache = function() {
-        // 清除 LocalStorage 歷史紀錄 (預防歷史資料格式損毀)
         try {
-          localStorage.removeItem('divination_history');
-          console.log('History cache removed');
+          localStorage.removeItem('meihua_v2_stable_divination_history');
+          console.log('V2 stable history cache removed (API key & model settings preserved)');
         } catch(e) {}
         
-        // 註銷 Service Worker
-        if ('serviceWorker' in navigator) {
+        var isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+        if (isHttp && 'serviceWorker' in navigator) {
+          var v2ScopeHref = new URL('./', window.location.href).href;
           navigator.serviceWorker.getRegistrations().then(function(registrations) {
             for(var i = 0; i < registrations.length; i++) {
-              registrations[i].unregister();
+              if (registrations[i].scope === v2ScopeHref) {
+                registrations[i].unregister();
+              }
             }
           });
         }
         
-        // 清除 Cache Storage
-        if ('caches' in window) {
-          caches.keys().then(function(names) {
-            return Promise.all(names.map(function(name) {
-              return caches.delete(name);
-            }));
-          }).then(function() {
-            alert('系統快取及歷史紀錄已清除成功！正在重新載入系統...');
-            // 使用時間戳參數進行強刷，繞過 iOS 設備與 PWA 容器的 HTTP 頑固快取
+        var reloadClean = function() {
+          if (window.location.protocol === 'file:') {
+            window.location.reload();
+          } else {
             var targetUrl = window.location.origin + window.location.pathname + '?v=' + Date.now();
             window.location.replace(targetUrl);
+          }
+        };
+
+        if (isHttp && 'caches' in window) {
+          caches.keys().then(function(names) {
+            return Promise.all(names.map(function(name) {
+              if (name.indexOf('plum-divination-v2-stable-') === 0 || name.indexOf('plum-divination-xg004-') === 0) {
+                return caches.delete(name);
+              }
+              return Promise.resolve();
+            }));
+          }).then(function() {
+            alert('第二版系統快取及第二版歷史紀錄已清除成功（已保留您的金鑰與模型設定）！正在重新載入系統...');
+            reloadClean();
           }).catch(function(err) {
             alert('快取清除失敗，請嘗試手動重新整理網頁: ' + err);
           });
         } else {
-          alert('本設備不支援 Cache 控制，已重啟網頁...');
-          var targetUrl = window.location.origin + window.location.pathname + '?v=' + Date.now();
-          window.location.replace(targetUrl);
+          alert('第二版歷史紀錄已重設（已保留您的金鑰與模型設定），正在重新載入...');
+          reloadClean();
         }
       };
 
@@ -109,28 +119,22 @@
     })();
   </script>
 
-  <!-- Font Styles -->
+  <!-- Font Styles（還原原創 Google Fonts 載入，確保 Noto Serif TC 與 Outfit 權重及視覺比例與原創一致） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;900&family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+  <!-- 本地自包含前端核心執行庫（保留本地執行庫，無外部 JS CDN 依賴） -->
+  <script src="./vendor/react.production.min.js"></script>
+  <script src="./vendor/react-dom.production.min.js"></script>
+  <script src="./vendor/babel.min.js"></script>
+  <script src="./vendor/tailwindcss.js"></script>
+  <script src="./vendor/cnchar.min.js"></script>
+  <script src="./vendor/cnchar.trad.min.js"></script>
   
-  <!-- CDNs -->
-  <!-- React 18 & ReactDOM 18 -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  
-  <!-- Babel for parsing JSX -->
-  <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
-  
-  <!-- Tailwind CSS v3 -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  
-  <!-- cnchar for character stroke counting -->
-  <script src="https://cdn.jsdelivr.net/npm/cnchar/cnchar.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/cnchar-trad/cnchar.trad.min.js"></script>
-  
-  <!-- 易經六十四卦卦義資料庫 -->
+  <!-- 易經六十四卦卦義資料庫（原創保留）與周易三百八十四爻經文補充 -->
   <script src="./gua_data.js"></script>
+  <script src="./zhouyi_yao_ci.js"></script>
 
   <script>
     tailwind.config = {
@@ -284,79 +288,108 @@
     .animate-coin-2 { animation: coin-fall-2 1.2s infinite cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.3s; }
     .animate-coin-3 { animation: coin-fall-3 1.2s infinite cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.6s; }
 
-    /* 3D Coin Divination Sandbox Styles */
+    /* 3D & Ink-Wash Coin Divination Sandbox Styles */
     .perspective-sandbox {
-      perspective: 1000px;
+      perspective: 900px;
       transform-style: preserve-3d;
     }
     .coin-container-3d {
-      width: 46px;
-      height: 46px;
+      width: 42px;
+      height: 42px;
       position: absolute;
       transform-style: preserve-3d;
       will-change: transform;
+    }
+    @media (min-width: 640px) {
+      .coin-container-3d {
+        width: 46px;
+        height: 46px;
+      }
     }
     .coin-3d {
       width: 100%;
       height: 100%;
       position: relative;
       transform-style: preserve-3d;
-      transition: transform 0.1s linear;
     }
     .coin-face {
       position: absolute;
       width: 100%;
       height: 100%;
-      border-radius: 50%;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: inset 0 2px 5px rgba(255,255,255,0.2), 0 4px 10px rgba(0,0,0,0.4);
+      filter: drop-shadow(0 3px 5px rgba(15, 11, 7, 0.48));
     }
     .coin-front {
-      background: linear-gradient(135deg, #fce074 0%, #d4af37 50%, #b38600 100%);
-      border: 2px solid #8f6b00;
-      transform: rotateY(0deg);
+      transform: rotateX(0deg);
     }
     .coin-back {
-      background: linear-gradient(135deg, #e3c45b 0%, #c49a21 50%, #9e7500 100%);
-      border: 2px solid #7c5d00;
-      transform: rotateY(180deg);
+      transform: rotateX(180deg);
     }
 
+    @keyframes ink-shell-shake {
+      0%, 100% { transform: rotate(0deg) translate(0, 0); }
+      15% { transform: rotate(-6deg) translate(-3px, -2px); }
+      30% { transform: rotate(6.5deg) translate(3px, 1px); }
+      45% { transform: rotate(-7deg) translate(-2px, 2px); }
+      60% { transform: rotate(6deg) translate(3px, -1px); }
+      75% { transform: rotate(-5deg) translate(-2px, 1px); }
+      90% { transform: rotate(4deg) translate(2px, -1px); }
+    }
+    .animate-ink-shell-shake {
+      animation: ink-shell-shake 0.22s infinite ease-in-out;
+    }
+
+    @keyframes ink-shell-pour {
+      0% { transform: rotate(0deg) translate(0, 0) scale(1); }
+      22% { transform: rotate(17deg) translate(6px, -7px) scale(1.03); }
+      55% { transform: rotate(13deg) translate(4px, -4px) scale(1.01); }
+      100% { transform: rotate(0deg) translate(0, 0) scale(1); }
+    }
+    .animate-ink-shell-pour {
+      animation: ink-shell-pour 1.35s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+    }
+
+    /* 三枚水墨古錢自龜甲開口（原點 0,0）拋出、翻轉並落定至宣紙卜席 */
     @keyframes throw-coin-1 {
-      0% { transform: translate3d(0, -60px, 150px) rotateX(0deg) rotateY(0deg) scale(0.4); opacity: 0; }
+      0% { transform: translate3d(0px, 0px, 18px) rotateZ(0deg) rotateX(0deg) rotateY(0deg) scale(0.42); opacity: 0; }
       10% { opacity: 1; }
-      30% { transform: translate3d(-35px, -10px, 80px) rotateX(270deg) rotateY(180deg) scale(1.1); }
-      55% { transform: translate3d(-70px, 50px, 0px) rotateX(540deg) rotateY(360deg) scale(1.0); } /* Bounce 1 */
-      70% { transform: translate3d(-80px, 30px, 20px) rotateX(680deg) rotateY(450deg) scale(1.0); }
-      85% { transform: translate3d(-88px, 45px, 0px) rotateX(760deg) rotateY(520deg) scale(1.0); } /* Bounce 2 */
-      100% { transform: translate3d(-92px, 40px, 0px) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1.0); }
+      34% { transform: translate3d(-18px, 18px, 65px) rotateZ(-5deg) rotateX(300deg) rotateY(180deg) scale(1.06); }
+      58% { transform: translate3d(-32px, 60px, 0px) rotateZ(-7deg) rotateX(560deg) rotateY(360deg) scale(0.98); }
+      74% { transform: translate3d(-36px, 50px, 16px) rotateZ(-8deg) rotateX(670deg) rotateY(540deg) scale(1.01); }
+      100% { transform: translate3d(var(--end-x), var(--end-y), 0px) rotateZ(var(--target-rz)) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1); opacity: 1; }
     }
     @keyframes throw-coin-2 {
-      0% { transform: translate3d(0, -60px, 150px) rotateX(0deg) rotateY(0deg) scale(0.4); opacity: 0; }
-      10% { opacity: 1; }
-      30% { transform: translate3d(0px, -20px, 90px) rotateX(180deg) rotateY(270deg) scale(1.15); }
-      55% { transform: translate3d(5px, 60px, 0px) rotateX(450deg) rotateY(540deg) scale(1.0); } /* Bounce 1 */
-      70% { transform: translate3d(10px, 40px, 30px) rotateX(580deg) rotateY(630deg) scale(1.0); }
-      85% { transform: translate3d(12px, 55px, 0px) rotateX(670deg) rotateY(700deg) scale(1.0); } /* Bounce 2 */
-      100% { transform: translate3d(15px, 50px, 0px) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1.0); }
+      0% { transform: translate3d(2px, -2px, 18px) rotateZ(0deg) rotateX(0deg) rotateY(0deg) scale(0.42); opacity: 0; }
+      12% { opacity: 1; }
+      36% { transform: translate3d(34px, -6px, 72px) rotateZ(4deg) rotateX(240deg) rotateY(240deg) scale(1.08); }
+      60% { transform: translate3d(48px, 20px, 0px) rotateZ(6deg) rotateX(510deg) rotateY(480deg) scale(0.98); }
+      76% { transform: translate3d(51px, 11px, 14px) rotateZ(7deg) rotateX(650deg) rotateY(600deg) scale(1.01); }
+      100% { transform: translate3d(var(--end-x), var(--end-y), 0px) rotateZ(var(--target-rz)) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1); opacity: 1; }
     }
     @keyframes throw-coin-3 {
-      0% { transform: translate3d(0, -60px, 150px) rotateX(0deg) rotateY(0deg) scale(0.4); opacity: 0; }
-      10% { opacity: 1; }
-      30% { transform: translate3d(35px, -10px, 80px) rotateX(-270deg) rotateY(-180deg) scale(1.1); }
-      55% { transform: translate3d(70px, 50px, 0px) rotateX(-540deg) rotateY(-360deg) scale(1.0); } /* Bounce 1 */
-      70% { transform: translate3d(80px, 30px, 20px) rotateX(-680deg) rotateY(-450deg) scale(1.0); }
-      85% { transform: translate3d(88px, 45px, 0px) rotateX(-760deg) rotateY(-520deg) scale(1.0); } /* Bounce 2 */
-      100% { transform: translate3d(92px, 40px, 0px) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1.0); }
+      0% { transform: translate3d(1px, 2px, 18px) rotateZ(0deg) rotateX(0deg) rotateY(0deg) scale(0.42); opacity: 0; }
+      14% { opacity: 1; }
+      38% { transform: translate3d(12px, 24px, 68px) rotateZ(-3deg) rotateX(-280deg) rotateY(200deg) scale(1.07); }
+      62% { transform: translate3d(16px, 66px, 0px) rotateZ(-4deg) rotateX(530deg) rotateY(420deg) scale(0.98); }
+      78% { transform: translate3d(18px, 57px, 14px) rotateZ(-4deg) rotateX(660deg) rotateY(580deg) scale(1.01); }
+      100% { transform: translate3d(var(--end-x), var(--end-y), 0px) rotateZ(var(--target-rz)) rotateX(var(--target-rx)) rotateY(var(--target-ry)) scale(1); opacity: 1; }
     }
 
-    .animate-throw-1 { animation: throw-coin-1 1.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
-    .animate-throw-2 { animation: throw-coin-2 1.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
-    .animate-throw-3 { animation: throw-coin-3 1.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+    .animate-throw-1 { animation: throw-coin-1 1.38s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+    .animate-throw-2 { animation: throw-coin-2 1.38s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+    .animate-throw-3 { animation: throw-coin-3 1.38s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+
+    @keyframes ink-ripple {
+      0% { transform: translate(-50%, -50%) scale(0.45); opacity: 0.55; }
+      100% { transform: translate(-50%, -50%) scale(1.55); opacity: 0; }
+    }
+    .animate-ink-ripple {
+      animation: ink-ripple 0.9s ease-out 0.55s forwards;
+    }
   </style>
 </head>
 <body class="text-neutral-100 min-h-screen antialiased">
@@ -491,9 +524,323 @@
       "中孚": "豚魚吉，利涉大川，利貞。澤上有風，中孚。代表誠信、內心誠實、感化萬物，可承擔大任，極吉。",
       "小過": "亨，利貞。可小事，不可大事。山上有雷，小過。代表小有偏差、過度，此時宜保守、下守，不宜高調。",
       "既濟": "亨，小利貞。初吉終亂。水在火上，既濟。代表大功告成、美滿和諧，但需提防未雨綢繆，防盛極轉衰。",
+      "未濟": "亨，小狐汔濟，濡其尾，無攸利。火在水上，未濟。代表事未完成、尚待調合，宜審慎蓄力，循序圖成。"
     };
 
-    // 金錢卦 3D 占卜沙盒組件
+    // ==========================================
+    // XG-004 原創第二版穩定跨版儲存機制：永久固定儲存鍵、自動安全承接 V2 舊版設定（絕不觸碰原創 V1 鍵名）
+    // ==========================================
+    const V2_BUILD_VERSION = 'MEIHUA-XG-004-CORR-04-RELEASE';
+    const V2_STORAGE_KEYS = {
+      FONT_SIZE: 'meihua_v2_stable_font_size',
+      API_KEY: 'meihua_v2_stable_gemini_api_key',
+      MODEL: 'meihua_v2_stable_gemini_model',
+      MODEL_CATALOG: 'meihua_v2_stable_model_catalog',
+      HISTORY: 'meihua_v2_stable_divination_history',
+      BUILD_META: 'meihua_v2_stable_build_meta'
+    };
+
+    const V2_LEGACY_PREFIXES = [
+      'meihua_v2_xg003_corr02_',
+      'meihua_v2_xg003_corr01_',
+      'meihua_v2_xg003_'
+    ];
+
+    // 同 Origin 下自動無損承接既有第二版設定與歷史紀錄（不刪除舊版資料，亦不改寫原版 V1）
+    const migrateV2LegacyStorageToStable = () => {
+      const migratedFrom = {};
+      const scalarFields = [
+        ['API_KEY', 'gemini_api_key'],
+        ['MODEL', 'gemini_model'],
+        ['MODEL_CATALOG', 'model_catalog'],
+        ['FONT_SIZE', 'font_size']
+      ];
+
+      scalarFields.forEach(([stableField, suffix]) => {
+        const targetKey = V2_STORAGE_KEYS[stableField];
+        const currentVal = safeLocalStorage.getItem(targetKey);
+        if (currentVal !== null && String(currentVal).trim() !== '') return;
+        for (const prefix of V2_LEGACY_PREFIXES) {
+          const legacyVal = safeLocalStorage.getItem(prefix + suffix);
+          if (legacyVal !== null && String(legacyVal).trim() !== '') {
+            safeLocalStorage.setItem(targetKey, legacyVal);
+            migratedFrom[stableField] = prefix + suffix;
+            break;
+          }
+        }
+      });
+
+      // 若穩定版歷史紀錄尚未初始化，無損合併同 Origin 下既有第二版歷史紀錄
+      const existingStableHistory = safeLocalStorage.getItem(V2_STORAGE_KEYS.HISTORY);
+      if (existingStableHistory === null) {
+        const merged = [];
+        const seenKeys = new Set();
+        for (const prefix of V2_LEGACY_PREFIXES) {
+          try {
+            const rawList = JSON.parse(safeLocalStorage.getItem(prefix + 'divination_history') || '[]');
+            if (Array.isArray(rawList)) {
+              for (const entry of rawList) {
+                if (!entry || typeof entry !== 'object') continue;
+                const dedupKey = entry.divinationUid || entry.result?.divinationUid || `${entry.id || ''}_${entry.question || ''}_${entry.result?.timestamp || ''}`;
+                if (seenKeys.has(dedupKey)) continue;
+                seenKeys.add(dedupKey);
+                merged.push(entry);
+              }
+            }
+          } catch (e) {}
+        }
+        if (merged.length > 0) {
+          safeLocalStorage.setItem(V2_STORAGE_KEYS.HISTORY, JSON.stringify(merged.slice(0, 50)));
+          migratedFrom.HISTORY = `merged_${merged.length}_records`;
+        }
+      }
+
+      try {
+        safeLocalStorage.setItem(V2_STORAGE_KEYS.BUILD_META, JSON.stringify({
+          buildVersion: V2_BUILD_VERSION,
+          migratedFrom,
+          activeAt: new Date().toISOString()
+        }));
+      } catch (e) {}
+    };
+
+    migrateV2LegacyStorageToStable();
+
+    // 正式部署：只在首次啟動時讀取原創 V1 的同 Origin 資料，不修改原版，也不覆寫 V2。
+    const migrateV1StorageOnce = () => {
+      const marker = 'meihua_v2_stable_v1_migration_done';
+      try {
+        if (localStorage.getItem(marker) !== null) return;
+        const legacyKeys = [
+          [V2_STORAGE_KEYS.API_KEY, 'gemini_api_key'],
+          [V2_STORAGE_KEYS.MODEL, 'gemini_model'],
+          [V2_STORAGE_KEYS.FONT_SIZE, 'app_font_size']
+        ];
+        for (const [target, source] of legacyKeys) {
+          if (localStorage.getItem(target) !== null) continue;
+          const value = localStorage.getItem(source);
+          if (value !== null && value.trim() !== '') localStorage.setItem(target, value);
+        }
+        if (localStorage.getItem(V2_STORAGE_KEYS.HISTORY) === null) {
+          const legacyHistory = localStorage.getItem('divination_history');
+          if (legacyHistory !== null) {
+            let parsed;
+            try { parsed = JSON.parse(legacyHistory); } catch (_) {}
+            if (Array.isArray(parsed)) localStorage.setItem(V2_STORAGE_KEYS.HISTORY, legacyHistory);
+          }
+        }
+        localStorage.setItem(marker, '1');
+      } catch (_) {
+        // 不阻擋正常啟動；若儲存寫入失敗，尚未完成的承接於下次啟動重試。
+      }
+    };
+    migrateV1StorageOnce();
+
+    const ASPECT_OPTIONS = [
+      { key: 'career', shortLabel: '事業', fullLabel: '事業運勢' },
+      { key: 'love', shortLabel: '情感', fullLabel: '情感人際' },
+      { key: 'wealth', shortLabel: '財富', fullLabel: '財富狀況' },
+      { key: 'family', shortLabel: '家庭', fullLabel: '家庭生活' },
+      { key: 'health', shortLabel: '健康', fullLabel: '身心健康' }
+    ];
+
+    const ASPECT_MAP = ASPECT_OPTIONS.reduce((acc, item) => {
+      acc[item.key] = item;
+      return acc;
+    }, {});
+
+    // 截至 2026-12-06 Google 官方現行候選文字模型清單（移除已退役之 1.5 / 2.0 / 2.5-flash 等模型）
+    const DEFAULT_MODEL_ID = 'gemini-3.5-flash-lite';
+    const INITIAL_MODEL_CATALOG = [
+      { id: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite', tag: '輕量高速・日常推薦' },
+      { id: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', tag: '主力高速推理' },
+      { id: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', tag: '新世代高速高智' },
+      { id: 'gemini-4-carbon', displayName: 'Gemini 4 Carbon', tag: '新世代深度推理' }
+    ];
+
+    // 官方已公告退役／停用或自動轉發之舊模型清單（用於明確提示使用者手動更新，絕不私自替換）
+    const KNOWN_RETIRED_MODELS = new Set([
+      'gemini-1.5-flash',
+      'gemini-1.5-flash-latest',
+      'gemini-1.5-pro',
+      'gemini-1.5-pro-latest',
+      'gemini-flash-latest',
+      'gemini-pro-latest',
+      'gemini-2.0-flash',
+      'gemini-2.0-flash-001',
+      'gemini-2.0-flash-lite',
+      'gemini-2.0-flash-lite-001',
+      'gemini-2.5-flash',
+      'gemini-3-pro-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-4-argon'
+    ]);
+
+    // 篩選並排序支援文字解卦之 Gemini 模型（不鎖死版本白名單，自動相容未來新世代模型）
+    const filterAndSortGeminiModels = (rawModels) => {
+      if (!Array.isArray(rawModels)) return [];
+      const excludedTokens = [
+        'embedding', 'imagen', 'veo', 'lyria', 'aqa',
+        '-tts', 'tts-', '-image', 'image-generation',
+        'native-audio', '-audio', 'audio-', '-live', 'live-',
+        'robotics', 'computer-use', 'medlm'
+      ];
+      const seen = new Set();
+      const filtered = [];
+
+      for (const m of rawModels) {
+        if (!m || typeof m !== 'object') continue;
+        const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        if (!methods.includes('generateContent')) continue;
+
+        const rawName = typeof m.name === 'string' ? m.name : (typeof m.baseModelId === 'string' ? m.baseModelId : '');
+        const id = rawName.replace(/^models\//, '').trim();
+        if (!id) continue;
+
+        const lowerId = id.toLowerCase();
+        if (!lowerId.startsWith('gemini-')) continue;
+        if (KNOWN_RETIRED_MODELS.has(lowerId)) continue;
+        if (excludedTokens.some(tok => lowerId.includes(tok))) continue;
+
+        const lowerDesc = `${m.displayName || ''} ${m.description || ''}`.toLowerCase();
+        if (lowerDesc.includes('embedding only') || lowerDesc.includes('image generation only') || lowerDesc.includes('video generation')) {
+          continue;
+        }
+
+        if (seen.has(id)) continue;
+        seen.add(id);
+
+        const displayName = (typeof m.displayName === 'string' && m.displayName.trim()) ? m.displayName.trim() : id;
+        const isPreviewOrExp = lowerId.includes('preview') || lowerId.includes('exp') || lowerId.endsWith('-latest');
+        const verMatch = lowerId.match(/^gemini-(\d+(?:\.\d+)?)/);
+        const majorMinor = verMatch ? parseFloat(verMatch[1]) : 0;
+
+        filtered.push({
+          id,
+          displayName,
+          isPreviewOrExp,
+          majorMinor
+        });
+      }
+
+      filtered.sort((a, b) => {
+        if (a.isPreviewOrExp !== b.isPreviewOrExp) return a.isPreviewOrExp ? 1 : -1;
+        if (b.majorMinor !== a.majorMinor) return b.majorMinor - a.majorMinor;
+        return a.id.localeCompare(b.id);
+      });
+
+      return filtered.map(({ id, displayName, isPreviewOrExp }) => ({
+        id,
+        displayName,
+        tag: isPreviewOrExp ? '預覽／實驗版' : '正式文字模型'
+      }));
+    };
+
+    // 透過官方 v1beta/models 端點與 x-goog-api-key 標頭動態分頁取得完整可用模型清單
+    const fetchAvailableGeminiModels = async (rawKey) => {
+      const trimmedKey = (rawKey || '').trim();
+      if (!trimmedKey) {
+        throw new Error('請先填寫 Gemini API 金鑰，再點選更新可用模型清單。');
+      }
+
+      const allRawModels = [];
+      let pageToken = '';
+      let pageCount = 0;
+      const MAX_PAGES = 10;
+      const seenPageTokens = new Set(['']);
+      let hasCompletedAllPages = false;
+
+      while (pageCount < MAX_PAGES) {
+        pageCount += 1;
+        const params = new URLSearchParams({ pageSize: '100' });
+        if (pageToken) params.set('pageToken', pageToken);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models?${params.toString()}`;
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+        let response;
+        try {
+          response = await fetch(endpoint, {
+            method: 'GET',
+            headers: {
+              'x-goog-api-key': trimmedKey
+            },
+            signal: controller.signal
+          });
+        } catch (netErr) {
+          clearTimeout(timeoutId);
+          if (netErr && netErr.name === 'AbortError') {
+            throw new Error('查詢模型清單逾時，請檢查網路連線後重試；已保留既有模型清單與設定。');
+          }
+          throw new Error('網路連線中斷或無法連上 Gemini 服務；已保留既有模型清單與設定。');
+        }
+        clearTimeout(timeoutId);
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch (parseErr) {
+          if (response.ok) {
+            throw new Error('Gemini 回傳的模型清單非有效 JSON 格式；已保留既有模型清單與設定。');
+          }
+        }
+
+        if (!response.ok) {
+          const apiMsg = data?.error?.message || '';
+          if (response.status === 400 || response.status === 401 || response.status === 403) {
+            throw new Error(`API 金鑰無效或無存取權限（HTTP ${response.status}）；已保留既有模型清單與設定。`);
+          }
+          if (response.status === 429) {
+            throw new Error('API 查詢配額或頻率已達上限（HTTP 429），請稍後再試；已保留既有模型清單與設定。');
+          }
+          throw new Error(`查詢模型清單失敗（${apiMsg || `HTTP ${response.status}`}）；已保留既有模型清單與設定。`);
+        }
+
+        if (!data || !Array.isArray(data.models)) {
+          throw new Error('回傳的模型清單結構異常；已保留既有模型清單與設定。');
+        }
+
+        allRawModels.push(...data.models);
+
+        const rawNextToken = data.nextPageToken;
+        if (rawNextToken !== undefined && rawNextToken !== null && rawNextToken !== '') {
+          if (typeof rawNextToken !== 'string' || rawNextToken.trim() === '') {
+            throw new Error('模型清單分頁標記（nextPageToken）格式異常，本次更新未完成；已保留既有模型清單與設定。');
+          }
+          const nextToken = rawNextToken.trim();
+          if (seenPageTokens.has(nextToken)) {
+            throw new Error('偵測到重複的模型清單分頁標記（nextPageToken），為防止無限循環已中止更新；已保留既有模型清單與設定。');
+          }
+          if (pageCount >= MAX_PAGES) {
+            throw new Error(`模型清單超過安全分頁上限（已讀取 ${MAX_PAGES} 頁仍有後續頁面），本次更新未完成；已保留既有模型清單與設定。`);
+          }
+          seenPageTokens.add(nextToken);
+          pageToken = nextToken;
+        } else {
+          hasCompletedAllPages = true;
+          break;
+        }
+      }
+
+      if (!hasCompletedAllPages) {
+        throw new Error('模型清單分頁未完整取得，本次更新未完成；已保留既有模型清單與設定。');
+      }
+
+      const compatible = filterAndSortGeminiModels(allRawModels);
+      if (compatible.length === 0) {
+        throw new Error('未取得任何支援文字解卦（generateContent）的可用模型；已保留既有模型清單與設定。');
+      }
+
+      return {
+        models: compatible,
+        totalRawCount: allRawModels.length,
+        pagesFetched: pageCount,
+        updatedAt: new Date().toLocaleString('zh-TW', { hour12: false })
+      };
+    };
+
+    // 金錢卦水墨龜甲・三錢六爻互動沙盒組件（水墨為形、龜甲為器、三錢為法、六爻為序）
     const CoinDivinationSandbox = ({
       tossStep,
       coinTossHistory,
@@ -505,235 +852,331 @@
       throwCoins,
       handleReset
     }) => {
+      const yaoNames = ['初', '二', '三', '四', '五', '上'];
+      // 三枚古錢落定相對龜甲開口之固定三角座標（互不重疊、桌面與手機皆清晰）
+      const coinLandingOffsets = [
+        { x: '-36px', y: '62px' },
+        { x: '48px', y: '14px' },
+        { x: '16px', y: '66px' }
+      ];
+
       // 獲取當前投擲的結果描述
       const getCurrentResultText = () => {
-        if (coinTossHistory.length === 0) return "請點擊龜殼或下方按鈕開始第一投";
+        if (coinTossHistory.length === 0) return "點擊水墨龜甲或下方按鈕，靜心搖卦起初爻";
         const lastToss = coinTossHistory[coinTossHistory.length - 1];
         const heads = lastToss.coins.filter(c => c === 0).length;
         const tails = 3 - heads;
-        return `第 ${lastToss.step} 投結果：${heads}字 ${tails}幕 ➔ ${lastToss.symbol} (${lastToss.lineType === 1 ? '陽爻' : '陰爻'})`;
+        return `第 ${lastToss.step} 投（${yaoNames[lastToss.step - 1]}爻）：${heads}正面 ${tails}反面 ➔ ${lastToss.symbol}（${lastToss.lineType === 1 ? '陽爻' : '陰爻'}）`;
       };
 
+      const historyByStep = {};
+      coinTossHistory.forEach((h) => { historyByStep[h.step] = h; });
+
       return (
-        <div className="w-full flex flex-col items-center select-none">
-          {/* 進度指示點 */}
-          <div className="flex gap-2.5 mb-4 justify-center">
-            {[1, 2, 3, 4, 5, 6].map((step) => {
-              let dotClass = "w-3 h-3 rounded-full transition-all duration-300 ";
-              if (step <= tossStep) {
-                // 已完成的爻：金色
-                dotClass += "bg-gold-500 shadow-[0_0_8px_rgba(212,175,55,0.7)]";
-              } else if (step === tossStep + 1 && !isCoinTossing && !isCoinShaking) {
-                // 當前爻：綠色閃爍
-                dotClass += "bg-jade-400 animate-pulse scale-110 border border-white/40";
-              } else {
-                // 未完成的爻：暗灰色
-                dotClass += "bg-neutral-800 border border-white/5";
-              }
-              return (
-                <div key={step} className="relative group">
-                  <div className={dotClass} />
-                  <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[8px] text-neutral-500 scale-90 whitespace-nowrap">
-                    {['初', '二', '三', '四', '五', '上'][step - 1]}爻
-                  </span>
-                </div>
-              );
-            })}
+        <div className="w-full flex flex-col items-center select-none" data-testid="coin-divination-sandbox">
+          {/* 頂部進度列：六爻序位指示 */}
+          <div className="w-full flex items-center justify-between px-1 mb-2.5">
+            <span className="text-[10px] text-gold-300/80 font-serif tracking-widest">
+              水墨龜甲・三錢成爻
+            </span>
+            <div className="flex gap-2 items-center">
+              {[1, 2, 3, 4, 5, 6].map((step) => {
+                let dotClass = "w-2.5 h-2.5 rounded-full transition-all duration-300 ";
+                if (step <= tossStep) {
+                  dotClass += "bg-gold-500 shadow-[0_0_7px_rgba(212,175,55,0.75)]";
+                } else if (step === tossStep + 1 && !isCoinTossing && !isCoinShaking) {
+                  dotClass += "bg-jade-400 animate-pulse scale-110 border border-white/40";
+                } else {
+                  dotClass += "bg-neutral-800 border border-white/10";
+                }
+                return (
+                  <div key={step} className="flex flex-col items-center gap-0.5">
+                    <div className={dotClass} />
+                    <span className="text-[8px] text-neutral-500 font-serif leading-none">
+                      {yaoNames[step - 1]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* 3D 沙盒主體 */}
-          <div className="w-full h-56 rounded-2xl relative overflow-hidden flex flex-col items-center justify-center border border-[#d4af37]/20 shadow-[inset_0_4px_20px_rgba(0,0,0,0.8),0_10px_30px_rgba(0,0,0,0.6)]"
-               style={{
-                 background: 'radial-gradient(circle at center, #23160e 0%, #110905 100%)',
-               }}>
+          {/* 主舞台：左側古樸宣紙水墨卜席（龜甲與三枚古錢）＋ 右側六爻成卦席（初爻自下而上逐次形成） */}
+          <div className="w-full rounded-2xl overflow-hidden border border-gold-500/25 shadow-[0_10px_28px_rgba(0,0,0,0.68)] grid grid-cols-12 h-[214px] bg-[#12100d]">
             
-            {/* 木紋微裝飾 */}
-            <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{
-              backgroundImage: 'repeating-linear-gradient(90deg, #d4af37, #d4af37 2px, transparent 2px, transparent 12px)',
-              backgroundSize: '24px 100%'
-            }}></div>
+            {/* 左側：宣紙水墨卜席（手機 7 欄、桌面 8 欄） */}
+            <div
+              className="col-span-7 sm:col-span-8 relative overflow-hidden perspective-sandbox"
+              data-testid="ink-divination-mat"
+              style={{
+                background: 'radial-gradient(ellipse at 48% 45%, #e8decb 0%, #d8c8ad 60%, #b9a487 100%)',
+                boxShadow: 'inset 0 0 26px rgba(20, 15, 10, 0.58)'
+              }}
+            >
+              {/* 宣紙水墨邊框與氤氳煙氣微紋 */}
+              <svg viewBox="0 0 320 220" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none opacity-45">
+                <path d="M 8,10 Q 160,5 312,11 L 310,210 Q 160,214 10,208 Z" fill="none" stroke="#2c231a" strokeWidth="1.4" strokeDasharray="180 6 90 4" opacity="0.45" />
+                {/* 水墨氤氳氣韻（呼應主席藝術參考圖） */}
+                <path d="M 52,115 C 36,84 62,56 48,20" fill="none" stroke="#3b3229" strokeWidth="6" strokeLinecap="round" opacity="0.13" />
+                <path d="M 192,102 C 212,68 182,42 204,12" fill="none" stroke="#3b3229" strokeWidth="8" strokeLinecap="round" opacity="0.11" />
+              </svg>
 
-            {/* 3D 空間 */}
-            <div className="relative w-full h-full flex items-center justify-center perspective-sandbox">
-              
-              {/* 龜殼 */}
-              {tossStep < 6 && (
-                <div 
-                  onClick={() => {
-                    if (isCoinShaking) {
-                      throwCoins();
-                    } else if (!isCoinTossing) {
-                      startShakingCoins();
-                    }
-                  }}
-                  className={`absolute z-20 transition-all duration-300 ${
-                    isCoinShaking ? 'animate-shake-shell cursor-pointer scale-105' : 
-                    isCoinTossing ? 'translate-y-[-20px] rotateX(25deg) scale-95 opacity-80 pointer-events-none' : 
-                    'cursor-pointer hover:scale-105 hover:translate-y-[-2px] active:scale-95'
+              {/* 水墨龜甲器物（外層固定點擊熱區確保搖動時點擊穩定不漂移，內層承載搖動與傾倒動態） */}
+              <div
+                data-testid="ink-tortoise-shell"
+                onClick={() => {
+                  if (tossStep >= 6) return;
+                  if (isCoinShaking) {
+                    throwCoins();
+                  } else if (!isCoinTossing) {
+                    startShakingCoins();
+                  }
+                }}
+                className={`absolute z-20 select-none ${
+                  tossStep >= 6 || isCoinTossing
+                    ? 'pointer-events-none'
+                    : 'cursor-pointer'
+                }`}
+                style={{
+                  left: '5%',
+                  top: '11%',
+                  width: '54%',
+                  maxWidth: '150px',
+                  minWidth: '112px'
+                }}
+                title={tossStep >= 6 ? "六爻已成" : isCoinShaking ? "點擊龜甲擲出三枚古錢" : "點擊龜甲開始搖卦"}
+              >
+                <div
+                  data-testid="ink-tortoise-shell-visual"
+                  className={`w-full relative transition-transform duration-300 ${
+                    tossStep >= 6
+                      ? 'opacity-90'
+                      : isCoinShaking
+                      ? 'animate-ink-shell-shake'
+                      : isCoinTossing
+                      ? 'animate-ink-shell-pour'
+                      : 'hover:scale-[1.03] active:scale-[0.98]'
                   }`}
-                  style={{
-                    transformOrigin: 'center bottom',
-                    transform: isCoinTossing ? 'translate3d(0, -35px, 80px) rotateX(40deg)' : 'none'
-                  }}
-                  title={isCoinShaking ? "點擊擲出銅錢" : "點擊搖晃龜殼"}
+                  style={{ transformOrigin: '62% 66%' }}
                 >
-                  {/* 龜甲陰影 */}
-                  <div className="absolute bottom-[-8px] left-1/2 -translate-x-1/2 w-24 h-4 bg-black/60 blur-md rounded-full pointer-events-none"></div>
-                  
-                  {/* 龜甲 SVG */}
-                  <svg viewBox="0 0 200 160" className="w-36 h-28 select-none filter drop-shadow-[0_8px_16px_rgba(0,0,0,0.7)]">
-                    <defs>
-                      <radialGradient id="shellGradSandbox" cx="50%" cy="40%" r="50%" fx="40%" fy="30%">
-                        <stop offset="0%" stopColor="#966f59" />
-                        <stop offset="45%" stopColor="#5c3f30" />
-                        <stop offset="80%" stopColor="#3b251a" />
-                        <stop offset="100%" stopColor="#1a0e08" />
-                      </radialGradient>
-                      <linearGradient id="goldHighlightSandbox" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#fdf08a" stopOpacity="0.35" />
-                        <stop offset="60%" stopColor="#d4af37" stopOpacity="0.05" />
-                        <stop offset="100%" stopColor="#614418" stopOpacity="0.5" />
-                      </linearGradient>
-                    </defs>
-                    <path d="M 100,10 C 150,10 190,40 190,90 C 190,130 150,150 100,150 C 50,150 10,130 10,90 C 10,40 50,10 100,10 Z" fill="url(#shellGradSandbox)" stroke="#d4af37" strokeWidth="1.2" strokeOpacity="0.35" />
-                    
-                    {/* 龜殼紋路 */}
-                    <path d="M 100,15 C 145,15 180,42 180,85 C 180,122 145,140 100,140 C 55,140 20,122 20,85 C 20,42 55,15 100,15 Z" fill="none" stroke="#1f110a" strokeWidth="1.5" />
-                    <polygon points="100,30 120,45 120,65 100,75 80,65 80,45" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.25" />
-                    <polygon points="100,75 120,90 120,110 100,120 80,110 80,90" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.25" />
-                    <polygon points="120,45 155,40 165,65 145,80 120,65" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.18" />
-                    <polygon points="80,45 45,40 35,65 55,80 80,65" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.18" />
-                    <polygon points="120,90 160,85 170,110 145,125 120,110" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.18" />
-                    <polygon points="80,90 40,85 30,110 55,125 80,110" fill="none" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.18" />
-                    
-                    <line x1="100" y1="10" x2="100" y2="15" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.3" />
-                    <line x1="100" y1="140" x2="100" y2="150" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.3" />
-                    <line x1="10" y1="90" x2="20" y2="85" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.3" />
-                    <line x1="190" y1="90" x2="180" y2="85" stroke="#d4af37" strokeWidth="0.8" strokeOpacity="0.3" />
+                  {/* 搖卦時的水墨震動筆觸弧線（呼應六格分鏡第3格） */}
+                  {isCoinShaking && (
+                    <svg viewBox="0 0 200 140" className="absolute -inset-2 w-[114%] h-[114%] pointer-events-none animate-pulse">
+                      <path d="M 18,46 Q 6,72 22,98" fill="none" stroke="#1e1812" strokeWidth="2.4" strokeLinecap="round" opacity="0.72" />
+                      <path d="M 10,54 Q 0,74 14,94" fill="none" stroke="#1e1812" strokeWidth="1.5" strokeLinecap="round" opacity="0.48" />
+                      <path d="M 180,38 Q 194,64 182,92" fill="none" stroke="#1e1812" strokeWidth="2.4" strokeLinecap="round" opacity="0.72" />
+                      <path d="M 188,46 Q 200,66 190,88" fill="none" stroke="#1e1812" strokeWidth="1.5" strokeLinecap="round" opacity="0.48" />
+                    </svg>
+                  )}
 
-                    <path d="M 100,10 C 150,10 190,40 190,90 C 190,130 150,150 100,150 C 50,150 10,130 10,90 C 10,40 50,10 100,10 Z" fill="url(#goldHighlightSandbox)" pointerEvents="none" />
-                  </svg>
+                  <img
+                    src="./assets/tortoise_shell_ink.webp"
+                    alt="水墨龜甲"
+                    draggable="false"
+                    className="w-full h-auto object-contain select-none pointer-events-none"
+                  />
                 </div>
+              </div>
+
+              {/* 擲出時由龜甲開口灑落之水墨軌跡筆韻（呼應六格分鏡第4格） */}
+              {isCoinTossing && (
+                <svg viewBox="0 0 300 214" className="absolute inset-0 w-full h-full pointer-events-none z-10">
+                  <path d="M 134,92 Q 152,126 112,162" fill="none" stroke="#241c14" strokeWidth="1.8" strokeLinecap="round" strokeDasharray="4 4" opacity="0.42" />
+                  <path d="M 140,88 Q 186,98 206,118" fill="none" stroke="#241c14" strokeWidth="1.8" strokeLinecap="round" strokeDasharray="4 4" opacity="0.42" />
+                  <path d="M 138,94 Q 166,132 166,168" fill="none" stroke="#241c14" strokeWidth="1.8" strokeLinecap="round" strokeDasharray="4 4" opacity="0.42" />
+                </svg>
               )}
 
-              {/* 3D 銅錢 */}
+              {/* 恰好三枚水墨古錢（道生一、一生二、二生三、三生萬物，自龜甲開口處拋出並落定） */}
               {!isCoinShaking && (isCoinTossing || coinTossHistory.length > 0) && (
-                <div className="absolute w-full h-full top-0 left-0 pointer-events-none flex items-center justify-center">
+                <div className="absolute inset-0 pointer-events-none z-20" data-testid="three-coins-group">
                   {[0, 1, 2].map((idx) => {
                     const coinValue = currentTossCoins[idx];
-                    const rot = coinTargetRotations[idx] || { rx: '0deg', ry: '0deg' };
-                    let animationClass = "";
-                    if (isCoinTossing) {
-                      animationClass = idx === 0 ? "animate-throw-1" : idx === 1 ? "animate-throw-2" : "animate-throw-3";
-                    }
-                    
+                    const rot = coinTargetRotations[idx] || { rx: '720deg', ry: '720deg', rz: '0deg' };
+                    const offset = coinLandingOffsets[idx];
+                    const animClass = isCoinTossing
+                      ? (idx === 0 ? 'animate-throw-1' : idx === 1 ? 'animate-throw-2' : 'animate-throw-3')
+                      : '';
+
                     return (
-                      <div 
-                        key={idx} 
-                        className={`coin-container-3d ${animationClass}`}
-                        style={{
-                          left: 'calc(50% - 23px)',
-                          top: 'calc(40% - 23px)',
-                          '--target-rx': rot.rx,
-                          '--target-ry': rot.ry,
-                          transform: !isCoinTossing ? `translate3d(${idx === 0 ? -92 : idx === 1 ? 15 : 92}px, 40px, 0px) rotateX(${rot.rx}) rotateY(${rot.ry})` : undefined
-                        }}
-                      >
-                        <div className="coin-3d">
-                          {/* 正面/字 */}
-                          <div className="coin-face coin-front">
-                            <svg viewBox="0 0 100 100" className="w-full h-full">
-                              <defs>
-                                <radialGradient id={`goldGradFront-${idx}`} cx="50%" cy="50%" r="50%">
-                                  <stop offset="0%" stopColor="#fff2a3" />
-                                  <stop offset="70%" stopColor="#d4af37" />
-                                  <stop offset="100%" stopColor="#aa8010" />
-                                </radialGradient>
-                              </defs>
-                              <circle cx="50" cy="50" r="47" fill={`url(#goldGradFront-${idx})`} stroke="#8f6b00" strokeWidth="1.2" />
-                              <circle cx="50" cy="50" r="41" fill="none" stroke="#e8c85c" strokeWidth="0.8" strokeOpacity="0.5" />
-                              <rect x="39" y="39" width="22" height="22" rx="1.5" fill="#1c180b" stroke="#8f6b00" strokeWidth="1.2" />
-                              <text x="50" y="31" textAnchor="middle" fill="#523a04" fontSize="12" fontWeight="bold" fontFamily="Noto Serif TC">乾</text>
-                              <text x="50" y="79" textAnchor="middle" fill="#523a04" fontSize="12" fontWeight="bold" fontFamily="Noto Serif TC">坤</text>
-                              <text x="28" y="55" textAnchor="middle" fill="#523a04" fontSize="12" fontWeight="bold" fontFamily="Noto Serif TC">通</text>
-                              <text x="72" y="55" textAnchor="middle" fill="#523a04" fontSize="12" fontWeight="bold" fontFamily="Noto Serif TC">寶</text>
-                            </svg>
-                          </div>
-                          {/* 反面/幕 */}
-                          <div className="coin-face coin-back">
-                            <svg viewBox="0 0 100 100" className="w-full h-full">
-                              <defs>
-                                <radialGradient id={`goldGradBack-${idx}`} cx="50%" cy="50%" r="50%">
-                                  <stop offset="0%" stopColor="#ffd875" />
-                                  <stop offset="70%" stopColor="#bfa02c" />
-                                  <stop offset="100%" stopColor="#8a6700" />
-                                </radialGradient>
-                              </defs>
-                              <circle cx="50" cy="50" r="47" fill={`url(#goldGradBack-${idx})`} stroke="#7c5d00" strokeWidth="1.2" />
-                              <circle cx="50" cy="50" r="41" fill="none" stroke="#dec054" strokeWidth="0.8" strokeOpacity="0.4" />
-                              <rect x="39" y="39" width="22" height="22" rx="1.5" fill="#1c180b" stroke="#7c5d00" strokeWidth="1.2" />
-                              {/* 乾 ☰ */}
-                              <path d="M 43 23 L 57 23 M 43 26 L 57 26 M 43 29 L 57 29" stroke="#523a04" strokeWidth="1.2" strokeLinecap="round" />
-                              {/* 坤 ☷ */}
-                              <path d="M 43 71 L 48 71 M 52 71 L 57 71 M 43 74 L 48 74 M 52 74 L 57 74 M 43 77 L 48 77 M 52 77 L 57 77" stroke="#523a04" strokeWidth="1.2" strokeLinecap="round" />
-                              {/* 離 ☲ */}
-                              <path d="M 21 44 L 28 44 M 21 47 L 23 47 M 25 47 L 28 47 M 21 50 L 28 50" stroke="#523a04" strokeWidth="1.2" strokeLinecap="round" />
-                              {/* 坎 ☵ */}
-                              <path d="M 72 44 L 74 44 M 76 44 L 79 44 M 72 47 L 79 47 M 72 50 L 74 50 M 76 50 L 79 50" stroke="#523a04" strokeWidth="1.2" strokeLinecap="round" />
-                            </svg>
+                      <React.Fragment key={idx}>
+                        {/* 落地水墨漣漪圈（呼應六格分鏡第5格） */}
+                        {isCoinTossing && (
+                          <div
+                            className="absolute w-12 h-7 rounded-full border border-[#2a2118]/45 animate-ink-ripple pointer-events-none"
+                            style={{
+                              left: `calc(44% + ${offset.x} + 19px)`,
+                              top: `calc(36% + ${offset.y} + 22px)`
+                            }}
+                          />
+                        )}
+
+                        <div
+                          data-testid={`ink-coin-${idx}`}
+                          data-coin-value={coinValue}
+                          data-coin-face={coinValue === 0 ? '正面' : '反面'}
+                          className={`coin-container-3d ${animClass}`}
+                          style={{
+                            left: '44%',
+                            top: '36%',
+                            '--end-x': offset.x,
+                            '--end-y': offset.y,
+                            '--target-rx': rot.rx,
+                            '--target-ry': rot.ry,
+                            '--target-rz': rot.rz || '0deg',
+                            transform: !isCoinTossing
+                              ? `translate3d(${offset.x}, ${offset.y}, 0px) rotateZ(${rot.rz || '0deg'}) rotateX(${rot.rx}) rotateY(${rot.ry})`
+                              : undefined
+                          }}
+                        >
+                          <div className="coin-3d">
+                            {/* 正面（coinValue = 0）：主席核定之招財進寶祥雲古錢透明 PNG */}
+                            <div className="coin-face coin-front">
+                              <img
+                                src="./assets/coin_front.png"
+                                alt="招財進寶古錢正面"
+                                draggable="false"
+                                className="w-full h-full object-contain select-none pointer-events-none"
+                              />
+                            </div>
+
+                            {/* 反面（coinValue = 1）：主席核定之無字祥雲古錢透明 PNG */}
+                            <div className="coin-face coin-back">
+                              <img
+                                src="./assets/coin_back.png"
+                                alt="祥雲古錢反面"
+                                draggable="false"
+                                className="w-full h-full object-contain select-none pointer-events-none"
+                              />
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </React.Fragment>
                     );
                   })}
                 </div>
               )}
-              
-              {/* 起卦完畢標識 */}
+
+              {/* 左下角微提示 */}
+              <div className="absolute bottom-1.5 left-2.5 z-10 pointer-events-none">
+                <span className="text-[9px] font-serif text-[#2b2117]/80 font-semibold tracking-wider">
+                  {tossStep === 0 && !isCoinShaking && !isCoinTossing ? '點擊龜甲搖卦' : tossStep < 6 ? `第 ${Math.min(tossStep + 1, 6)} / 6 爻` : '六爻成卦'}
+                </span>
+              </div>
+
+              {/* 六爻完成轉場提示標籤（置於右上角，不遮擋下方落定之三枚古錢） */}
               {tossStep === 6 && (
-                <div className="absolute z-20 flex flex-col items-center justify-center p-4 rounded-xl bg-black/60 border border-gold-500/20 backdrop-blur-sm animate-in fade-in zoom-in duration-300">
-                  <span className="text-xl text-gold-400 mb-1">☯</span>
-                  <span className="text-xs font-bold text-gold-300 font-serif tracking-widest">六爻起卦完成</span>
-                  <span className="text-[10px] text-neutral-400 mt-1">正在推演卦象，分析天機...</span>
+                <div className="absolute top-2 right-2 z-30 flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#120f0c]/88 border border-gold-500/40 backdrop-blur-sm animate-in fade-in duration-300 shadow">
+                  <span className="text-xs text-gold-400">☯</span>
+                  <span className="text-[10px] font-bold text-gold-300 font-serif tracking-wider">六爻已成・推演中</span>
                 </div>
               )}
+            </div>
 
+            {/* 右側：六爻成卦席（手機 5 欄、桌面 4 欄，參考原作端正金色爻線，由初爻至上爻自下而上逐次生成） */}
+            <div
+              className="col-span-5 sm:col-span-4 bg-[#110f0c]/95 border-l border-gold-500/20 px-1.5 sm:px-2.5 py-2 flex flex-col justify-between overflow-hidden"
+              data-testid="inline-six-yao-panel"
+            >
+              <div className="text-[9px] sm:text-[10px] text-gold-400/90 font-serif text-center tracking-normal sm:tracking-wider border-b border-white/10 pb-1 whitespace-nowrap">
+                六爻成卦（下➔上）
+              </div>
+
+              <div className="flex-1 flex flex-col justify-around py-1">
+                {[6, 5, 4, 3, 2, 1].map((stepNum) => {
+                  const yaoItem = historyByStep[stepNum];
+                  const isCurrentTarget = !yaoItem && stepNum === tossStep + 1 && tossStep < 6;
+                  const lineStyle = yaoItem?.isMoving
+                    ? 'h-2 rounded-sm bg-gradient-to-r from-yellow-400 via-gold-300 to-yellow-500 animate-yao-glow'
+                    : 'h-2 rounded-sm bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600';
+
+                  return (
+                    <div
+                      key={stepNum}
+                      data-testid={`yao-slot-${stepNum}`}
+                      data-yao-symbol={yaoItem ? yaoItem.symbol : 'pending'}
+                      className={`flex items-center justify-between gap-1 sm:gap-1.5 px-0.5 sm:px-1 py-0.5 rounded transition-all ${
+                        yaoItem
+                          ? 'opacity-100'
+                          : isCurrentTarget
+                          ? 'bg-jade-500/10 border border-jade-500/25'
+                          : 'opacity-40'
+                      }`}
+                    >
+                      <span className="text-[9.5px] sm:text-[10px] text-neutral-300 font-serif w-3 sm:w-3.5 flex-shrink-0 text-center">
+                        {yaoNames[stepNum - 1]}
+                      </span>
+
+                      {/* 端正金色爻線（陽爻完整橫線 ／ 陰爻等長兩段橫線，動爻發光並於右側清楚標示） */}
+                      <div className="flex-1 flex items-center justify-center h-3.5 min-w-[32px] sm:min-w-[44px]">
+                        {!yaoItem ? (
+                          <div className="w-full border-b border-dashed border-neutral-600/60" />
+                        ) : yaoItem.lineType === 1 ? (
+                          <div data-testid={`yao-line-yang-${stepNum}`} className={`w-full ${lineStyle}`} />
+                        ) : (
+                          <div data-testid={`yao-line-yin-${stepNum}`} className="w-full flex justify-between">
+                            <div className={`w-[44%] ${lineStyle}`} />
+                            <div className={`w-[44%] ${lineStyle}`} />
+                          </div>
+                        )}
+                      </div>
+
+                      <span
+                        className={`text-[8.5px] sm:text-[9.5px] font-serif flex-shrink-0 w-8 sm:w-9 text-right leading-none whitespace-nowrap ${
+                          !yaoItem
+                            ? 'text-neutral-500'
+                            : yaoItem.isMoving
+                            ? 'text-yellow-300 font-bold'
+                            : 'text-neutral-300'
+                        }`}
+                      >
+                        {!yaoItem ? '待投' : yaoItem.isMoving ? (yaoItem.lineType === 1 ? '老陽動' : '老陰動') : yaoItem.symbol}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* 文字回饋面版 */}
-          <div className="w-full mt-4 text-center">
-            <div className="text-xs text-neutral-300 font-serif min-h-[1.5rem] tracking-wide">
+          {/* 文字回饋與操作按鈕列 */}
+          <div className="w-full mt-3 text-center">
+            <div className="text-xs text-neutral-300 font-serif min-h-[1.35rem] tracking-wide" data-testid="coin-toss-status-text">
               {isCoinShaking ? (
                 <span className="text-gold-400 animate-pulse">
-                  龜殼劇烈晃動中，銅錢叮噹作響...
+                  龜甲搖動中，三錢於甲內錚然作響...
                 </span>
               ) : isCoinTossing ? (
                 <span className="text-jade-400">
-                  銅錢從龜殼口部灑落，在案几上翻滾彈跳...
+                  三枚古錢自龜甲開口灑落宣紙卜席...
                 </span>
               ) : (
                 getCurrentResultText()
               )}
             </div>
             
-            {/* 動態按鈕控制 */}
-            <div className="flex gap-3 justify-center mt-3">
+            <div className="flex gap-3 justify-center mt-2.5">
               {tossStep < 6 ? (
                 <>
                   {!isCoinShaking && !isCoinTossing ? (
                     <button
+                      data-testid="shake-shell-btn"
                       onClick={startShakingCoins}
                       className="px-6 py-2 bg-gradient-to-r from-gold-600 to-gold-400 text-black text-xs font-bold rounded-full font-serif shadow-lg active:scale-95 transition-all flex items-center gap-1.5"
                     >
-                      <span className="text-sm">🐢</span> 搖晃龜殼
+                      <span>☯</span> 搖晃龜甲
                     </button>
                   ) : isCoinShaking && !isCoinTossing ? (
                     <button
+                      data-testid="throw-coins-btn"
                       onClick={throwCoins}
                       className="px-6 py-2 bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-bold rounded-full font-serif shadow-lg active:scale-95 transition-all flex items-center gap-1.5 animate-pulse"
                     >
-                      <span className="text-sm">🪙</span> 擲出銅錢
+                      <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <circle cx="10" cy="10" r="7.5" />
+                        <rect x="7.3" y="7.3" width="5.4" height="5.4" rx="0.6" />
+                      </svg>
+                      擲出三錢
                     </button>
                   ) : (
                     <button
@@ -741,7 +1184,7 @@
                       className="px-6 py-2 bg-neutral-800 text-neutral-500 text-xs font-bold rounded-full font-serif cursor-not-allowed flex items-center gap-1.5"
                     >
                       <svg className="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H18.5" /></svg>
-                      銅錢翻滾中
+                      三錢落定中
                     </button>
                   )}
                 </>
@@ -763,6 +1206,7 @@
     const PlumBlossomApp = () => {
       // 狀態設定
       const [mode, setMode] = useState('time'); // 'time', 'number', 'char', 'random', 'coin'
+      const [selectedAspect, setSelectedAspect] = useState('career'); // 預設面向為「事業」
       const [question, setQuestion] = useState('');
       const [nums, setNums] = useState({ n1: '', n2: '', n3: '' });
       const [charText, setCharText] = useState('');
@@ -779,6 +1223,7 @@
       const [isAnimating, setIsAnimating] = useState(false);
       const [tickerGua, setTickerGua] = useState({ s: '☰', x: '☷' });
       const [aiAnalysis, setAiAnalysis] = useState(null);
+      const [generationMeta, setGenerationMeta] = useState(null);
       const [copied, setCopied] = useState(false);
       const [showInfo, setShowInfo] = useState(false);
       const [infoTab, setInfoTab] = useState('general'); // 'general', 'time', 'number', 'char', 'random', 'coin'
@@ -789,10 +1234,10 @@
       const [isPlayingVideo, setIsPlayingVideo] = useState(false);
       const videoRef = useRef(null);
       const [fontSize, setFontSize] = useState(() => {
-        try { return parseInt(safeLocalStorage.getItem('app_font_size')) || 14; } catch { return 14; }
+        try { return parseInt(safeLocalStorage.getItem(V2_STORAGE_KEYS.FONT_SIZE)) || 14; } catch { return 14; }
       });
-      const increaseFontSize = () => setFontSize(prev => { const n = Math.min(prev + 1, 20); safeLocalStorage.setItem('app_font_size', n); return n; });
-      const decreaseFontSize = () => setFontSize(prev => { const n = Math.max(prev - 1, 11); safeLocalStorage.setItem('app_font_size', n); return n; });
+      const increaseFontSize = () => setFontSize(prev => { const n = Math.min(prev + 1, 20); safeLocalStorage.setItem(V2_STORAGE_KEYS.FONT_SIZE, n); return n; });
+      const decreaseFontSize = () => setFontSize(prev => { const n = Math.max(prev - 1, 11); safeLocalStorage.setItem(V2_STORAGE_KEYS.FONT_SIZE, n); return n; });
 
       // 金錢卦專屬狀態
       const [tossStep, setTossStep] = useState(0); // 0: 尚未開始, 1-6: 當前第幾爻
@@ -806,28 +1251,112 @@
         { rx: '720deg', ry: '720deg' }
       ]); // 三枚硬幣落定時的旋轉角設定
       
-      // API 金鑰與模型設定
-      const [customApiKey, setCustomApiKey] = useState(() => safeLocalStorage.getItem('gemini_api_key') || '');
+      // API 金鑰、動態模型清單與模型設定（V2 獨立命名空間，且絕不私自替換使用者原選模型）
+      const [customApiKey, setCustomApiKey] = useState(() => safeLocalStorage.getItem(V2_STORAGE_KEYS.API_KEY) || '');
+      const [modelCatalogState, setModelCatalogState] = useState(() => {
+        try {
+          const raw = JSON.parse(safeLocalStorage.getItem(V2_STORAGE_KEYS.MODEL_CATALOG));
+          if (raw && Array.isArray(raw.models) && raw.models.length > 0) {
+            return {
+              models: raw.models,
+              updatedAt: raw.updatedAt || null
+            };
+          }
+        } catch (e) {}
+        return {
+          models: INITIAL_MODEL_CATALOG,
+          updatedAt: null
+        };
+      });
       const [selectedModel, setSelectedModel] = useState(() => {
-        const stored = safeLocalStorage.getItem('gemini_model');
-        if (stored === 'gemini-1.5-flash') return 'gemini-2.0-flash';
-        if (stored === 'gemini-1.5-pro') return 'gemini-2.5-pro';
-        if (stored === 'gemini-flash-latest') return 'gemini-2.0-flash';
-        if (stored === 'gemini-pro-latest') return 'gemini-2.5-pro';
-        return stored || 'gemini-2.0-flash';
+        const stored = safeLocalStorage.getItem(V2_STORAGE_KEYS.MODEL);
+        return (stored && stored.trim()) ? stored.trim() : DEFAULT_MODEL_ID;
       });
       const [history, setHistory] = useState(() => {
         try {
-          const stored = JSON.parse(safeLocalStorage.getItem('divination_history'));
+          const stored = JSON.parse(safeLocalStorage.getItem(V2_STORAGE_KEYS.HISTORY));
           return Array.isArray(stored) ? stored : [];
         } catch {
           return [];
         }
       });
+
+      // 檢查目前選定的模型是否已退役或不在最新可用清單中
+      const isSelectedModelUnavailable = (() => {
+        const mId = (selectedModel || '').trim();
+        if (!mId) return true;
+        if (KNOWN_RETIRED_MODELS.has(mId.toLowerCase())) return true;
+        if (modelCatalogState.updatedAt && !modelCatalogState.models.some(m => m.id === mId)) {
+          return true;
+        }
+        return false;
+      })();
       
-      // 音效與動畫計時器
+      // 音效、動畫計時器、工作階段非同步請求控制與跨工作階段占卜識別碼
       const audioContextRef = useRef(null);
       const soundIntervalRef = useRef(null);
+      const activeRequestIdRef = useRef(0); // 僅用於當前頁面工作階段內的過期請求失效控制
+      const activeAbortControllerRef = useRef(null);
+      const coinTossTimersRef = useRef([]);
+      const lastSavedHistoryArgsRef = useRef(null);
+
+      // 產生跨工作階段唯一且穩定的永久占卜識別碼（與工作階段 requestId 徹底分離）
+      const createDivinationUid = () => {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+          return `div_${crypto.randomUUID()}`;
+        }
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+          const buf = new Uint32Array(4);
+          crypto.getRandomValues(buf);
+          return `div_${Array.from(buf, n => n.toString(16).padStart(8, '0')).join('')}`;
+        }
+        return `div_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}_${Math.random().toString(36).slice(2, 10)}`;
+      };
+
+      // 相容解析新舊格式歷史紀錄之占問面向（保留舊資料不破壞）
+      const resolveHistoryAspect = (entry) => {
+        if (entry?.aspect && ASPECT_MAP[entry.aspect]) return entry.aspect;
+        if (entry?.result?.aspect && ASPECT_MAP[entry.result.aspect]) return entry.result.aspect;
+        if (entry?.aiAnalysis && typeof entry.aiAnalysis === 'object') {
+          const matched = ASPECT_OPTIONS.find(opt => typeof entry.aiAnalysis[opt.key] === 'string' && entry.aiAnalysis[opt.key].trim() !== '');
+          if (matched) return matched.key;
+        }
+        return 'career';
+      };
+
+      const clearCoinTossTimers = () => {
+        if (coinTossTimersRef.current.length > 0) {
+          coinTossTimersRef.current.forEach(timerId => clearTimeout(timerId));
+          coinTossTimersRef.current = [];
+        }
+      };
+
+      const invalidatePendingAiRequests = () => {
+        activeRequestIdRef.current += 1;
+        if (activeAbortControllerRef.current) {
+          const prevController = activeAbortControllerRef.current;
+          activeAbortControllerRef.current = null;
+          try {
+            prevController.abort();
+          } catch (e) {}
+        }
+      };
+
+      const createAiRequestSession = () => {
+        invalidatePendingAiRequests();
+        return activeRequestIdRef.current;
+      };
+
+      useEffect(() => {
+        return () => {
+          clearCoinTossTimers();
+          invalidatePendingAiRequests();
+          if (soundIntervalRef.current) {
+            clearInterval(soundIntervalRef.current);
+            soundIntervalRef.current = null;
+          }
+        };
+      }, []);
 
       // 動畫跑馬燈與結果同步
       useEffect(() => {
@@ -848,17 +1377,27 @@
         return () => clearInterval(ticker);
       }, [isAnimating, result]);
 
-      // 儲存歷史紀錄至 localStorage
+      // 儲存歷史紀錄至 V2 獨立 localStorage
       useEffect(() => {
-        safeLocalStorage.setItem('divination_history', JSON.stringify(history));
+        safeLocalStorage.setItem(V2_STORAGE_KEYS.HISTORY, JSON.stringify(history));
       }, [history]);
 
-      // 儲存金鑰與模型設定
+      // 儲存動態更新後的模型清單至 V2 獨立 localStorage
+      const handleModelCatalogUpdated = (newCatalogObj) => {
+        const nextState = {
+          models: newCatalogObj.models,
+          updatedAt: newCatalogObj.updatedAt
+        };
+        setModelCatalogState(nextState);
+        safeLocalStorage.setItem(V2_STORAGE_KEYS.MODEL_CATALOG, JSON.stringify(nextState));
+      };
+
+      // 儲存金鑰與模型設定至 V2 獨立 localStorage
       const saveSettings = (key, model) => {
         setCustomApiKey(key);
         setSelectedModel(model);
-        safeLocalStorage.setItem('gemini_api_key', key);
-        safeLocalStorage.setItem('gemini_model', model);
+        safeLocalStorage.setItem(V2_STORAGE_KEYS.API_KEY, key);
+        safeLocalStorage.setItem(V2_STORAGE_KEYS.MODEL, model);
         setShowSettings(false);
       };
 
@@ -1151,31 +1690,36 @@
         setIsCoinShaking(false);
         setIsCoinTossing(true);
         
-        // 隨機生成三枚硬幣正反 (0: 字/正面, 1: 幕/反面)
-        const coins = [
-          Math.random() > 0.5 ? 0 : 1,
-          Math.random() > 0.5 ? 0 : 1,
-          Math.random() > 0.5 ? 0 : 1
-        ];
+        // 生成三枚硬幣正反 (0: 字/正面, 1: 幕/反面；僅在自動化驗證佇列存在時取佇列，日常使用完全隨機)
+        const queuedCoins = (Array.isArray(window.__MEIHUA_NEXT_COIN_TOSS_QUEUE__) && window.__MEIHUA_NEXT_COIN_TOSS_QUEUE__.length > 0)
+          ? window.__MEIHUA_NEXT_COIN_TOSS_QUEUE__.shift()
+          : null;
+        const coins = (Array.isArray(queuedCoins) && queuedCoins.length === 3)
+          ? queuedCoins.map(v => (v === 0 ? 0 : 1))
+          : [
+              Math.random() > 0.5 ? 0 : 1,
+              Math.random() > 0.5 ? 0 : 1,
+              Math.random() > 0.5 ? 0 : 1
+            ];
         
-        // 計算落地時的 3D 旋轉角設定，以配合正反面
-        const targets = coins.map((c) => {
-          // c === 0 (正面/字) -> rotateY = 360*N; c === 1 (反面/幕) -> rotateY = 360*N + 180
+        // 計算落定時的 3D 旋轉角設定，確保正反面與計算資料 100% 一致（消除 90/270 度側立與 180 度二次翻轉倒置）
+        const planarAngles = ['-8deg', '7deg', '-4deg'];
+        const targets = coins.map((c, idx) => {
           const rx = (720 + (c === 1 ? 180 : 0)) + 'deg';
-          const ry = (720 + Math.floor(Math.random() * 4) * 90) + 'deg'; // 隨機旋轉角
-          return { rx, ry };
+          const ry = '720deg';
+          return { rx, ry, rz: planarAngles[idx] || '0deg' };
         });
         
         setCoinTargetRotations(targets);
         setCurrentTossCoins(coins);
         
         // 模擬在動畫進行到一半著地時播落地音效
-        setTimeout(() => {
+        const landSoundTimer = setTimeout(() => {
           playCoinLandingSound();
         }, 550);
         
         // 動畫持續 1400 毫秒
-        setTimeout(async () => {
+        const finishTossTimer = setTimeout(async () => {
           setIsCoinTossing(false);
           
           // 計算正面 (字/0) 的數量
@@ -1220,17 +1764,26 @@
             await calculateCoinHexagram(updatedHistory);
           }
         }, 1400);
+        coinTossTimersRef.current.push(landSoundTimer, finishTossTimer);
       };
 
       // 根據投爻結果計算卦象與體用，啟動解卦
       const calculateCoinHexagram = async (history) => {
+        const requestId = createAiRequestSession();
+        const divinationUid = createDivinationUid();
+        const castQuestion = (question || '').trim() || '一般運勢綜合占卜';
+        const castAspect = selectedAspect || 'career';
+        const castMode = 'coin';
+
         setIsAnimating(true);
         playDivinationSound(); // 播最後計算的混音
         setAiAnalysis(null);
+        setGenerationMeta(null);
         setResult(null);
 
         // 等待 1.5 秒以讓使用者看清第六投結果
         await new Promise(resolve => setTimeout(resolve, 1500));
+        if (activeRequestIdRef.current !== requestId) return;
 
         // 取得 6 個爻的陰陽屬性 (初爻到上爻)
         const mainLines = history.map(h => h.lineType);
@@ -1277,9 +1830,13 @@
           (movingIndices.length === 0 ? " (靜卦，以第六爻為參照)" : "");
 
         const divinationResult = {
+          divinationUid,
+          mode: castMode,
           shangGua,
           xiaGua,
           movingYao,
+          movingIndices,
+          isStaticCoinHexagram: movingIndices.length === 0,
           tiGua,
           yongGua,
           basicAnalysis,
@@ -1291,35 +1848,39 @@
           bianYongGua,
           bianAnalysis,
           detailsText,
+          question: castQuestion,
+          aspect: castAspect,
           timestamp: new Date().toLocaleString()
         };
 
+        setGenerationMeta(null);
         setResult(divinationResult);
         setIsAnimating(false);
         stopDivinationSound();
 
         // 呼叫 AI 進行解卦
-        await runAiInterpretation(divinationResult);
+        await runAiInterpretation(divinationResult, requestId);
       };
 
       // 開始起卦與運算
       const handleDivination = async () => {
-        // 紀錄本次已占卜的輸入特徵，以維持一事不二問
-        const currentKey = `${mode}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
-        setLastDivinedKey(currentKey);
+        const castMode = mode;
+        const castQuestion = (question || '').trim() || '一般運勢綜合占卜';
+        const castAspect = selectedAspect || 'career';
+        const currentKey = `${castMode}:${castAspect}:${question}:${castMode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : castMode === 'char' ? charText : castMode === 'time' ? dateTime : ''}`;
 
         let n1, n2, n3;
         let detailsText = "";
         
-        // 1. 根據起卦模式計算靈動數
-        if (mode === 'number') {
+        // 1. 根據起卦模式計算靈動數（嚴格維持原作公式，選擇面向絕不影響起卦數理）
+        if (castMode === 'number') {
           if (!nums.n1 || !nums.n2 || !nums.n3) return;
           n1 = parseInt(nums.n1);
           n2 = parseInt(nums.n2);
           n3 = parseInt(nums.n3);
           detailsText = `靈動數起卦 [${n1}, ${n2}, ${n3}]`;
         } 
-        else if (mode === 'time') {
+        else if (castMode === 'time') {
           const date = new Date(dateTime);
           const { yearBranchIndex, month, day } = getLunarDetails(date);
           const hourBranchIndex = getHourBranchIndex(date.getHours());
@@ -1332,7 +1893,7 @@
           const hBranchName = BRANCHES[hourBranchIndex - 1];
           detailsText = `時間起卦：${date.getFullYear()}年 (農曆${yBranchName}年) ${month}月${day}日 ${date.getHours()}時 (${hBranchName}時)`;
         } 
-        else if (mode === 'char') {
+        else if (castMode === 'char') {
           const chineseChars = charText.replace(/[^\u4e00-\u9fa5]/g, '');
           if (chineseChars.length === 0) {
             alert("請至少輸入一個中文字！");
@@ -1372,6 +1933,14 @@
           detailsText = `隨機感應起卦`;
         }
 
+        // 建立本次工作階段唯一請求識別（使先前未完成請求失效）與跨工作階段唯一占卜識別碼
+        clearCoinTossTimers();
+        const requestId = createAiRequestSession();
+        const divinationUid = createDivinationUid();
+        // 紀錄本次已占卜的輸入特徵（含選定面向），維持一事不二問，同時切換面向只影響下一次起卦
+        setLastDivinedKey(currentKey);
+        setSelectedHistory(null);
+
         // 2. 啟動影片播放（以「開始深度占卜」點擊按鈕為播放鍵，嘗試播放影片自帶的音效）
         if (videoRef.current) {
           videoRef.current.muted = false; // 有聲播放
@@ -1395,6 +1964,7 @@
         setIsPlayingVideo(true);
         setIsAnimating(true);
         setAiAnalysis(null);
+        setGenerationMeta(null);
         setResult(null);
 
         // 3. 立即在背景計算本卦、體卦、用卦
@@ -1422,6 +1992,8 @@
         const bianAnalysis = analyzeElements(bianTiGua, bianYongGua);
 
         const divinationResult = {
+          divinationUid,
+          mode: castMode,
           shangGua,
           xiaGua,
           movingYao,
@@ -1436,6 +2008,8 @@
           bianYongGua,
           bianAnalysis,
           detailsText,
+          question: castQuestion,
+          aspect: castAspect,
           timestamp: new Date().toLocaleString()
         };
 
@@ -1443,7 +2017,7 @@
         setResult(divinationResult);
 
         // 5. 立即在背景開始呼叫 Gemini AI，以節省等待時間
-        runAiInterpretation(divinationResult);
+        runAiInterpretation(divinationResult, requestId);
       };
 
       // 影片播放結束或跳過影片處理函數
@@ -1466,76 +2040,245 @@
         }, 100);
       };
 
-      // 呼叫 Gemini 進行解卦
-      const runAiInterpretation = async (divResult) => {
+      // 擷取本卦、互卦、變卦之原創 gua_data.js 典籍資料與 zhouyi_yao_ci.js 動爻經文
+      const buildClassicalGuaContext = (divResult) => {
         const mainGuaName = getGuaName(divResult.shangGua, divResult.xiaGua);
         const huGuaName = getGuaName(divResult.huShangGua, divResult.huXiaGua);
         const bianGuaName = getGuaName(divResult.bianShangGua, divResult.bianXiaGua);
-        
-        const systemPrompt = `你是一位精通邵康節《梅花易數》與《易經》的命理大師。請根據起卦結果與用戶的問題，從事業、感情、財運、家庭、健康五個維度進行深度精確的分析，並給予具體可行的開運建議。同時請依卦象五行與八卦方位學說，推算出一個最吉利的「方位」（如：東方、南方、西北方等）與兩到三個最吉祥的「顏色」（如：金色、翠綠等）。請注意體用五行生剋關係。
-        請嚴格回覆 JSON 格式，不要包含任何額外 markdown 包裝：
-        {
-          "career": "事業與工作運勢分析...",
-          "love": "感情與人際關係分析...",
-          "wealth": "財運與投資狀況分析...",
-          "family": "家庭與日常生活狀況...",
-          "health": "身心健康防範與建議...",
-          "direction": "最吉利方位與理由（例如：東南方｜木氣旺盛，有助於生發運勢）",
-          "luckyColors": ["顏色一", "顏色二", "顏色三"],
-          "summary": "一句話神機批注建議"
-        }`;
 
-        const userPrompt = `
-          求占問題：${question || '一般運勢綜合占卜'}
-          起卦背景：${divResult.detailsText}
-          【本卦】：${divResult.shangGua.nature}${divResult.xiaGua.nature}．${mainGuaName}卦 (體卦為 ${divResult.tiGua.name}${divResult.tiGua.element}，用卦為 ${divResult.yongGua.name}${divResult.yongGua.element}，斷語：${divResult.basicAnalysis.status})
-          【互卦】：${divResult.huShangGua.nature}${divResult.huXiaGua.nature}．${huGuaName}卦 (代表發展過程)
-          【變卦】：${divResult.bianShangGua.nature}${divResult.bianXiaGua.nature}．${bianGuaName}卦 (動爻在 ${divResult.movingYao} 爻，代表事情結局)
-        `;
+        const mainGuaId = getGuaIdByName(mainGuaName);
+        const huGuaId = getGuaIdByName(huGuaName);
+        const bianGuaId = getGuaIdByName(bianGuaName);
 
-        const key = customApiKey || apiKey;
+        const mainExp = (mainGuaId && window.GUA_EXPLANATIONS?.[mainGuaId]) || null;
+        const huExp = (huGuaId && window.GUA_EXPLANATIONS?.[huGuaId]) || null;
+        const bianExp = (bianGuaId && window.GUA_EXPLANATIONS?.[bianGuaId]) || null;
 
-        // 定義離線解卦的統一處理函數
-        const setOfflineFallback = async (errMessage) => {
-          let modelDiagnostic = "";
-          if (key) {
-            try {
-              // 嘗試取得該 API Key 支援的所有模型清單以供診斷
-              const diagEndpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`;
-              const diagResponse = await fetch(diagEndpoint);
-              if (diagResponse.ok) {
-                const diagData = await diagResponse.json();
-                if (diagData.models) {
-                  const modelNames = diagData.models.map(m => m.name.replace('models/', ''));
-                  modelDiagnostic = ` \n【您的金鑰可用模型清單】：${modelNames.join(', ')}`;
-                }
-              } else {
-                const errData = await diagResponse.json().catch(() => ({}));
-                modelDiagnostic = ` \n【金鑰可用模型檢測失敗】：${errData.error?.message || diagResponse.status}`;
-              }
-            } catch (diagErr) {
-              console.warn("無法取得模型清單診斷資訊:", diagErr);
-            }
+        const mainLines = getHexagramLines(divResult.shangGua.name, divResult.xiaGua.name);
+        const yaoIndex = Math.max(0, Math.min(5, (divResult.movingYao || 1) - 1));
+        const isYangLine = mainLines[yaoIndex] === 1;
+        const fallbackTitlesYang = ['初九', '九二', '九三', '九四', '九五', '上九'];
+        const fallbackTitlesYin = ['初六', '六二', '六三', '六四', '六五', '上六'];
+        const fallbackTitle = isYangLine ? fallbackTitlesYang[yaoIndex] : fallbackTitlesYin[yaoIndex];
+
+        const yaoDbEntry = mainGuaId ? window.ZHOUYI_YAO_CI?.[String(mainGuaId)] : null;
+        const primaryYaoObj = yaoDbEntry?.lines?.[yaoIndex] || {
+          position: divResult.movingYao,
+          title: fallbackTitle,
+          yinYang: isYangLine ? '陽爻' : '陰爻',
+          text: ''
+        };
+
+        let extraMovingYaoTexts = [];
+        if (Array.isArray(divResult.movingIndices) && divResult.movingIndices.length > 1 && yaoDbEntry?.lines) {
+          extraMovingYaoTexts = divResult.movingIndices
+            .map(idx => yaoDbEntry.lines[idx - 1]?.text)
+            .filter(Boolean);
+        }
+
+        const cleanDescriptions = (expObj) => {
+          if (!expObj || !Array.isArray(expObj.description)) return '';
+          return expObj.description
+            .filter(p => p && !p.includes('閱讀本卦英文版') && !p.startsWith('焦林值日：') && !p.startsWith('六日七分：'))
+            .slice(0, 3)
+            .join(' ');
+        };
+
+        const formatVerses = (expObj) => {
+          if (!expObj || !expObj.verses) return '';
+          return Object.entries(expObj.verses)
+            .map(([k, v]) => `${k}：${v}`)
+            .join('；');
+        };
+
+        return {
+          mainGuaId,
+          mainGuaName,
+          mainJudgment: mainExp?.judgment || GUA_DESCRIPTIONS[mainGuaName] || '',
+          mainXiang: mainExp?.xiang || '',
+          mainVersesText: formatVerses(mainExp),
+          mainExplanationText: cleanDescriptions(mainExp),
+          movingYaoPos: divResult.movingYao,
+          movingYaoTitle: primaryYaoObj.title,
+          movingYaoYinYang: primaryYaoObj.yinYang,
+          movingYaoText: primaryYaoObj.text,
+          isStaticCoinHexagram: Boolean(divResult.isStaticCoinHexagram),
+          extraMovingYaoTexts,
+          huGuaId,
+          huGuaName,
+          huJudgment: huExp?.judgment || GUA_DESCRIPTIONS[huGuaName] || '',
+          huXiang: huExp?.xiang || '',
+          bianGuaId,
+          bianGuaName,
+          bianJudgment: bianExp?.judgment || GUA_DESCRIPTIONS[bianGuaName] || '',
+          bianXiang: bianExp?.xiang || ''
+        };
+      };
+
+      // 驗證並正規化 Gemini 回傳之 JSON 解卦資料
+      const parseAndValidateGeminiJson = (rawText, targetAspect) => {
+        if (typeof rawText !== 'string' || !rawText.trim()) {
+          throw new Error('Gemini 回傳內容為空，無法解析解卦結果。');
+        }
+        let cleaned = rawText.trim();
+        cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+        let parsed;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch (err) {
+          throw new Error('Gemini 回傳非有效 JSON 格式。');
+        }
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Gemini 回傳之 JSON 結構非有效物件。');
+        }
+
+        const aspectReading = typeof parsed[targetAspect] === 'string' ? parsed[targetAspect].trim() : '';
+        const summaryText = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
+        const directionText = typeof parsed.direction === 'string' ? parsed.direction.trim() : '';
+        let colorsList = [];
+        if (Array.isArray(parsed.luckyColors)) {
+          colorsList = parsed.luckyColors.map(c => String(c || '').trim()).filter(Boolean);
+        } else if (typeof parsed.luckyColors === 'string' && parsed.luckyColors.trim()) {
+          colorsList = parsed.luckyColors.split(/[、,，/｜|]+/).map(s => s.trim()).filter(Boolean);
+        }
+
+        if (!aspectReading || !summaryText || !directionText || colorsList.length === 0) {
+          throw new Error(`Gemini 回傳缺少必要解讀欄位（需包含 ${targetAspect}、direction、luckyColors、summary）。`);
+        }
+
+        const normalized = {
+          career: '',
+          love: '',
+          wealth: '',
+          family: '',
+          health: '',
+          direction: directionText,
+          luckyColors: colorsList,
+          summary: summaryText
+        };
+        normalized[targetAspect] = aspectReading;
+        return normalized;
+      };
+
+      // 呼叫 Gemini 進行單一選定面向深度解卦（嚴格綁定當次唯一 requestId，防止過期回覆或錯誤覆蓋）
+      const runAiInterpretation = async (divResult, explicitRequestId) => {
+        const requestId = typeof explicitRequestId === 'number' ? explicitRequestId : divResult?.requestId;
+        const isCurrentRequest = () => typeof requestId === 'number' && activeRequestIdRef.current === requestId;
+        if (!isCurrentRequest()) return;
+
+        const castQuestion = divResult.question || '一般運勢綜合占卜';
+        const castAspect = divResult.aspect || 'career';
+        const aspectInfo = ASPECT_MAP[castAspect] || ASPECT_OPTIONS[0];
+        const ctx = buildClassicalGuaContext(divResult);
+
+        const allAspectSchemaLines = ASPECT_OPTIONS.map(opt => {
+          if (opt.key === castAspect) {
+            return `          "${opt.key}": "針對求占問題在【${opt.fullLabel}】面向的完整深度易理分析與具體建議"`;
           }
+          return `          "${opt.key}": ""`;
+        }).join(',\n');
+
+        const systemPrompt = `你是一位精通宋代邵康節《梅花易數》與《周易》經傳的命理大師。請根據下方提供的求占問題、選定面向、起卦結果與《周易》卦爻辭原文，專注針對本次選定的唯一面向「${aspectInfo.fullLabel}（${castAspect}）」進行深度精確的解讀，不再展開其他四個未選面向。
+
+請遵循以下解卦準則：
+1. 先直接回答求占者真正提出的問題（包含是否合適、時機利弊或核心提醒），切勿答非所問。
+2. 將本卦（目前處境）、互卦（演變過程）、動爻爻辭（關鍵轉折）及變卦（後續走向）自然融入求占問題的實際情境中，避免空泛背誦卦書。
+3. 結合體用五行生剋與卦爻意象，清楚說明為何此卦象會帶來相應的判斷方向與行動建議。
+4. 仔細辨析問題中的否定或反向語意（例如問「是否適合行動」與問「是否適合暫緩行動」方向相反，須依題意精準作答）、時間範圍與行動目的。
+5. 使用自然、有溫度、具傳統占卜意境且條理分明的繁體中文，不使用與占卜無關的工程或系統術語。
+6. 不虛構求占者未提及的過往經歷、他人內心想法或外部事件；引用經文須嚴格以提供的《周易》卦辭、象辭與動爻爻辭原文為準，不得自行編造經典原文。
+7. 「summary」（神機批注）須切合當次問句與本變卦意，凝練成一句具原作古典韻味的點睛批注。
+8. 「direction」（最吉利方位與五行理由，格式為「方位｜理由」）與「luckyColors」（兩至三個吉祥顏色）請依體用五行生剋與八卦方位推演，作為開運參考，不作無根據的絕對保證。
+9. 若問題涉及身心健康、財務投資或重大人生安排，請以易理啟示、生活調適與風險提醒為主，不將占卜視為醫療診斷、投資獲利保證或必然宿命預測。
+
+請嚴格回覆純 JSON 格式，不要包含任何額外 markdown 標記：
+{
+${allAspectSchemaLines},
+          "direction": "最吉利方位與理由（例如：東南方｜木氣生發，有助順勢推進）",
+          "luckyColors": ["顏色一", "顏色二", "顏色三"],
+          "summary": "切合當次問句與卦意的一句話神機批注"
+}`;
+
+        const movingLineDetail = ctx.isStaticCoinHexagram
+          ? `六爻皆靜（靜卦，以本卦卦辭與象辭為主；系統參照第 ${ctx.movingYaoPos} 爻 ${ctx.movingYaoTitle}［${ctx.movingYaoYinYang}］：${ctx.movingYaoText}）`
+          : (ctx.extraMovingYaoTexts.length > 1
+              ? `主要動爻在第 ${ctx.movingYaoPos} 爻 ${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}），本卦多爻發動經文：${ctx.extraMovingYaoTexts.join(' ／ ')}`
+              : `第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}）｜《周易》本卦動爻爻辭原文：「${ctx.movingYaoText}」`);
+
+        const userPrompt = [
+          `求占者原始問題：${castQuestion}`,
+          `本次選定解讀面向：${aspectInfo.fullLabel}（僅須深入解讀此面向）`,
+          `求占時間：${divResult.timestamp}`,
+          `起卦背景：${divResult.detailsText}`,
+          ``,
+          `【本卦（目前現狀）】：${divResult.shangGua.nature}${divResult.xiaGua.nature}・${ctx.mainGuaName}卦`,
+          `- 體用與五行生剋：體卦為「${divResult.tiGua.name}（${divResult.tiGua.element}）」，用卦為「${divResult.yongGua.name}（${divResult.yongGua.element}）」`,
+          `- 原有吉凶判斷：${divResult.basicAnalysis.status}（${divResult.basicAnalysis.desc}）`,
+          `- 本卦卦辭：${ctx.mainJudgment}`,
+          `- 本卦象辭：${ctx.mainXiang}`,
+          ctx.mainVersesText ? `- 典籍斷語參考：${ctx.mainVersesText}` : '',
+          ctx.mainExplanationText ? `- 本卦易理解說：${ctx.mainExplanationText}` : '',
+          ``,
+          `【動爻（關鍵轉折）】：${movingLineDetail}`,
+          ``,
+          `【互卦（發展過程）】：${divResult.huShangGua.nature}${divResult.huXiaGua.nature}・${ctx.huGuaName}卦`,
+          `- 互卦卦辭：${ctx.huJudgment}`,
+          `- 互卦象辭：${ctx.huXiang}`,
+          ``,
+          `【變卦（後續趨勢與結局）】：${divResult.bianShangGua.nature}${divResult.bianXiaGua.nature}・${ctx.bianGuaName}卦（變卦體用關係：${divResult.bianAnalysis.status}）`,
+          `- 變卦卦辭：${ctx.bianJudgment}`,
+          `- 變卦象辭：${ctx.bianXiang}`
+        ].filter(line => line !== null && line !== undefined).join('\n');
+
+        // 保存當次組裝之提示詞結構供離線驗證檢視（不含任何 API 金鑰）
+        if (isCurrentRequest()) {
+          window.__MEIHUA_V2_LAST_PROMPT__ = {
+            requestId,
+            mode: divResult.mode || mode,
+            question: castQuestion,
+            aspect: castAspect,
+            aspectLabel: aspectInfo.fullLabel,
+            systemPrompt,
+            userPrompt,
+            classicalContext: ctx
+          };
+        }
+
+        const rawKey = customApiKey || apiKey;
+        const reqModelId = (selectedModel || DEFAULT_MODEL_ID).trim();
+
+        // 原版離線基礎解讀保留機制（明確標示離線來源，絕不冒充 Gemini AI 線上解讀；過期請求絕不寫入）
+        const applyOfflineFallback = (errMessage, fallbackKind, apiVerAttempted) => {
+          if (!isCurrentRequest()) return;
+
+          const baseAspectTextMap = {
+            career: `【離線基礎解讀｜本卦・${ctx.mainGuaName}卦】：${GUA_DESCRIPTIONS[ctx.mainGuaName] || ctx.mainJudgment} 體卦「${divResult.tiGua.name}${divResult.tiGua.element}」與用卦「${divResult.yongGua.name}${divResult.yongGua.element}」呈現 ${divResult.basicAnalysis.status}。${divResult.basicAnalysis.desc} 動爻在${ctx.movingYaoTitle}（${ctx.movingYaoText}），變卦為${ctx.bianGuaName}卦。`,
+            love: `【離線基礎解讀｜本卦・${ctx.mainGuaName}卦／互卦・${ctx.huGuaName}卦】：${ctx.mainJudgment} 互卦為${ctx.huGuaName}卦（五行屬${divResult.huShangGua.element}與${divResult.huXiaGua.element}），動爻在${ctx.movingYaoTitle}（${ctx.movingYaoText}），感情與人際互動宜審慎體察，理智溝通。`,
+            wealth: `【離線基礎解讀｜本卦・${ctx.mainGuaName}卦／變卦・${ctx.bianGuaName}卦】：體用呈 ${divResult.basicAnalysis.status}，動爻在${ctx.movingYaoTitle}（${ctx.movingYaoText}），變卦為${ctx.bianGuaName}卦（終局體用呈 ${divResult.bianAnalysis.status}），財務決策宜量力而行、注意風險控管。`,
+            family: `【離線基礎解讀｜本卦・${ctx.mainGuaName}卦】：${ctx.mainXiang || ctx.mainJudgment} 動爻位於第 ${divResult.movingYao} 爻（${ctx.movingYaoTitle}：${ctx.movingYaoText}），變卦為${ctx.bianGuaName}卦，家庭與起居安排宜重和睦溝通與穩健照應。`,
+            health: `【離線基礎解讀｜體卦・${divResult.tiGua.name}${divResult.tiGua.element}】：${
+              divResult.tiGua.element === '木' ? '春季氣旺，日常宜留意作息規律與情緒舒展。' :
+              divResult.tiGua.element === '火' ? '夏季氣旺，日常宜留意身心放鬆、避免過度焦勞。' :
+              divResult.tiGua.element === '金' ? '秋季氣旺，日常宜留意呼吸與換季作息保養。' :
+              divResult.tiGua.element === '水' ? '冬季氣旺，日常宜留意保暖與充足休息。' :
+              '四季末土旺，日常宜留意飲食均衡與作息調養。'
+            } 動爻為${ctx.movingYaoTitle}（${ctx.movingYaoText}）；占卜僅供生活調適參考，若有身體不適請尋求專業醫師協助。`
+          };
 
           const offlineReport = {
-            career: `【本卦 - ${mainGuaName}】：${GUA_DESCRIPTIONS[mainGuaName] || '占卜成功。'}。體卦「${divResult.tiGua.name}${divResult.tiGua.element}」與用卦「${divResult.yongGua.name}${divResult.yongGua.element}」呈現 ${divResult.basicAnalysis.status}。${divResult.basicAnalysis.desc}`,
-            love: `【互卦 - ${huGuaName}】：代表事件發展的中間過程。互卦為${huGuaName}卦，五行屬性為 ${divResult.huShangGua.element}與${divResult.huXiaGua.element}。過程曲折起伏，代表感情或人際關係在此時宜靜守、理智對待。`,
-            wealth: `【變卦 - ${bianGuaName}】：代表本占卜的最終結局。變卦為${bianGuaName}卦，終卦體用互動呈 ${divResult.bianAnalysis.status}。意味著後續結局偏向 ${divResult.bianAnalysis.score >= 50 ? '吉順可成，利於獲益' : '辛勞付出，防範損耗'}。`,
-            family: `動爻位於第 ${divResult.movingYao} 爻。動爻預示著家庭與生活環境中的轉折點，宜注意和氣生財，加強人際溝通與妥協。`,
-            health: `本卦體卦為「${divResult.tiGua.name}${divResult.tiGua.element}」。${
-              divResult.tiGua.element === '木' ? '春季氣旺，需防肝火太盛，注意作息。' :
-              divResult.tiGua.element === '火' ? '夏季氣旺，需防心血管疾病與焦躁，注意調適壓力。' :
-              divResult.tiGua.element === '金' ? '秋季氣旺，注意呼吸系統、肺部及大腸保養。' :
-              divResult.tiGua.element === '水' ? '冬季氣旺，注意泌尿系統、腎臟及寒濕侵襲。' :
-              '四季末土旺，需多注意腸胃消化系統保養。'
-            }`,
+            career: '',
+            love: '',
+            wealth: '',
+            family: '',
+            health: '',
             direction: (() => {
               const elem = divResult.tiGua.element;
-              if (elem === '木') return '東方｜木氣旺盛，宜朝東方位前進，有利於生機發展';
-              if (elem === '火') return '南方｜火氣旺盛，宜朝南方活動，有助提升人際能見度';
-              if (elem === '金') return '西方｜金氣充盈，宜往西方拓展，利於正財收穫';
-              if (elem === '水') return '北方｜水氣流動，宜朝北方潛行，利於謀略與保護自身';
+              if (elem === '木') return '東方｜木氣旺盛，宜朝東方位活動，有助生機舒展';
+              if (elem === '火') return '南方｜火氣旺盛，宜朝南方活動，有助提振精神與能見度';
+              if (elem === '金') return '西方｜金氣充盈，宜往西方規劃，利於穩健收斂';
+              if (elem === '水') return '北方｜水氣流動，宜朝北方沉潛，利於涵養謀略';
               return '中央｜土氣厚重，宜守中處正，穩紮穩打';
             })(),
             luckyColors: (() => {
@@ -1546,150 +2289,231 @@
               if (elem === '水') return ['黑色', '深藍色', '金色'];
               return ['黃色', '土黃色', '金色'];
             })(),
-            summary: errMessage 
-              ? `【AI 連線失敗】已自動為您切換至離線易經卦辭分析。錯誤原因：${errMessage}${modelDiagnostic}`
-              : `【離線版解卦】請點擊右上角設定 ⚙ 配置您的 Gemini API Key 以啟用更強大的 AI 深度解卦！`
+            summary: errMessage
+              ? `【離線基礎解卦・非 AI 生成】線上模型未完成解讀，已切換至本地傳統卦爻基礎參考。原因：${errMessage}`
+              : `【離線基礎解卦】目前未設定 API 金鑰；如需啟用針對所問情境的 Gemini AI 深度解卦，請點擊右上角 ⚙ 設定金鑰。`
           };
-          
+          offlineReport[castAspect] = baseAspectTextMap[castAspect] || baseAspectTextMap.career;
+
+          const meta = {
+            sourceType: errMessage ? (fallbackKind || 'offline_error_fallback') : 'offline_no_key',
+            sourceLabel: errMessage ? '離線基礎解讀（API 未完成，非 AI 生成）' : '離線基礎解讀（未設定金鑰）',
+            isOnlineAi: false,
+            requestedModelId: errMessage ? reqModelId : '未使用（離線模式）',
+            apiVersion: apiVerAttempted || '無（本地基礎推演）',
+            respondedModelVersion: '無',
+            errorReason: errMessage || null
+          };
+
+          setGenerationMeta(meta);
           setAiAnalysis(offlineReport);
-          saveToHistory(divResult, offlineReport);
+          saveToHistory(divResult, offlineReport, meta, requestId);
         };
 
-        // 判斷金鑰是否為空或預留的佔位符
         const isPlaceholderKey = (k) => {
           if (!k) return true;
           const trimmed = k.trim();
           return trimmed === '' || trimmed === '系統自動注入' || trimmed === 'YOUR_API_KEY' || trimmed === 'undefined' || trimmed === 'null';
         };
 
-        if (isPlaceholderKey(key)) {
-          await setOfflineFallback(null);
+        if (isPlaceholderKey(rawKey)) {
+          applyOfflineFallback(null, 'offline_no_key', null);
           return;
         }
 
-        let errorLogs = [];
-        let breakAttempt = false;
-        
-        // 輪流嘗試 v1 和 v1beta 端點，以確保免費金鑰與付費金鑰皆能正確訪問
-        const apiVersions = ['v1', 'v1beta'];
-        
-        for (let attempt = 0; attempt < 2; attempt++) {
-          if (breakAttempt) break;
-          for (const apiVersion of apiVersions) {
-            try {
-              let modelForEndpoint = selectedModel;
-              if (apiVersion === 'v1') {
-                if (selectedModel === 'gemini-flash-latest') modelForEndpoint = 'gemini-2.0-flash';
-                else if (selectedModel === 'gemini-pro-latest') modelForEndpoint = 'gemini-2.5-pro';
-                else if (selectedModel === 'gemini-1.5-flash') modelForEndpoint = 'gemini-2.0-flash';
-                else if (selectedModel === 'gemini-1.5-pro') modelForEndpoint = 'gemini-2.5-pro';
-              }
-              const apiEndpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${modelForEndpoint}:generateContent?key=${key}`;
-              
-              // AbortController 設置 30 秒超時，防止沙盒環境網路請求被阻斷時永久掛起
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 30000);
-              
-              // 根據 apiVersion 動態調整 payload 結構，保證 v1 不會報 400 格式錯誤
-              let requestBody = {};
-              if (apiVersion === 'v1beta') {
-                requestBody = {
-                  contents: [{ parts: [{ text: userPrompt }] }],
-                  systemInstruction: { parts: [{ text: systemPrompt }] },
-                  generationConfig: { 
-                    responseMimeType: "application/json",
-                    temperature: 0.7
-                  }
-                };
-              } else {
-                // v1 端點：將 systemInstruction 合併入 prompt，移除 responseMimeType，防止 400 報錯
-                const combinedPrompt = `${systemPrompt}\n\n[起卦與問題資料]：\n${userPrompt}\n\n請務必僅回覆純 JSON 字串，不要包含任何 markdown 標記（如 \`\`\`json 的格式）。`;
-                requestBody = {
-                  contents: [{ parts: [{ text: combinedPrompt }] }],
-                  generationConfig: { 
-                    temperature: 0.7
-                  }
-                };
-              }
+        const trimmedKey = rawKey.trim();
 
-              const response = await fetch(apiEndpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: controller.signal,
-                body: JSON.stringify(requestBody)
-              });
-              
-              clearTimeout(timeoutId);
-              
-              if (!response.ok) {
-                const errData = await response.json().catch(() => ({}));
-                const msg = errData.error?.message || "";
-                if (response.status === 429 || msg.toLowerCase().includes("quota") || msg.toLowerCase().includes("rate limit")) {
-                  throw new Error(`頻率超限 (429 Quota Exceeded)。請稍候 15 秒再試，或更換 API 金鑰或切換為其他解卦模型。`);
-                }
-                throw new Error(msg || `HTTP 錯誤狀態碼: ${response.status}`);
-              }
-              
-              const data = await response.json();
-              if (!data.candidates || data.candidates.length === 0) {
-                throw new Error("Gemini API 回傳資料中無候選回答 (candidates)");
-              }
-              
-              let text = data.candidates[0].content.parts[0].text;
-              // 清理 markdown 的 ```json 或 ``` 標記
-              text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-              
-              const parsed = JSON.parse(text);
-              setAiAnalysis(parsed);
-              
-              // 寫入歷史紀錄
-              saveToHistory(divResult, parsed);
-              return; // 成功，結束函數
-              
-            } catch (e) {
-              console.warn(`使用 ${apiVersion} 呼叫 ${selectedModel} 失敗:`, e);
-              errorLogs.push(`${apiVersion} 錯誤: ${e.message || e.toString()}`);
-              if (e.message.includes("429") || e.message.toLowerCase().includes("quota") || e.message.toLowerCase().includes("rate limit")) {
-                breakAttempt = true;
-                break;
-              }
+        // 若原選定模型已公告退役或不在已更新之可用清單內，明確提示使用者，絕不私自替換為其他模型
+        if (KNOWN_RETIRED_MODELS.has(reqModelId.toLowerCase())) {
+          applyOfflineFallback(
+            `原選定模型「${reqModelId}」已公告退役停用，系統不會私自替換模型；請點擊右上角 ⚙ 開啟設定更新清單並重新選擇可用模型。`,
+            'offline_model_retired',
+            '未呼叫（模型已退役）'
+          );
+          return;
+        }
+        if (modelCatalogState.updatedAt && !modelCatalogState.models.some(m => m.id === reqModelId)) {
+          applyOfflineFallback(
+            `原選定模型「${reqModelId}」不在最近一次更新的可用模型清單中，系統不會自動換模；請點擊右上角 ⚙ 重新選擇可用模型。`,
+            'offline_model_unavailable',
+            '未呼叫（模型不在可用清單）'
+          );
+          return;
+        }
+
+        const apiVersion = 'v1beta';
+        const apiEndpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${encodeURIComponent(reqModelId)}:generateContent`;
+        const requestBody = {
+          contents: [{ parts: [{ text: userPrompt }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.7
+          }
+        };
+
+        const controller = new AbortController();
+        activeAbortControllerRef.current = controller;
+        let didTimeout = false;
+        const timeoutId = setTimeout(() => {
+          didTimeout = true;
+          try {
+            controller.abort();
+          } catch (e) {}
+        }, 30000);
+
+        try {
+          const response = await fetch(apiEndpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': trimmedKey
+            },
+            signal: controller.signal,
+            body: JSON.stringify(requestBody)
+          });
+
+          clearTimeout(timeoutId);
+          if (!isCurrentRequest()) return;
+
+          let data = null;
+          try {
+            data = await response.json();
+          } catch (jsonErr) {
+            if (!isCurrentRequest()) return;
+            if (response.ok) {
+              throw new Error('Gemini API 回應非有效 JSON 封包。');
             }
           }
-          
-          if (attempt < 1) {
-            // 第一輪失敗，等待 1 秒再進行下一輪
-            await new Promise(res => setTimeout(res, 1000));
+
+          if (!isCurrentRequest()) return;
+
+          if (!response.ok) {
+            const msg = data?.error?.message || '';
+            const lowerMsg = msg.toLowerCase();
+            if (response.status === 429 || lowerMsg.includes('quota') || lowerMsg.includes('rate limit') || lowerMsg.includes('resource_exhausted')) {
+              throw new Error('API 配額不足或請求頻率超限（HTTP 429），已停止重試且未自動改用其他模型。');
+            }
+            if (response.status === 404 || lowerMsg.includes('not found') || lowerMsg.includes('deprecated') || lowerMsg.includes('no longer available')) {
+              throw new Error(`模型「${reqModelId}」已退役或不存在（HTTP 404），系統未自動替換模型；請於右上角 ⚙ 更新模型清單並重新選擇。`);
+            }
+            if (response.status === 401 || response.status === 403 || lowerMsg.includes('api key not valid') || lowerMsg.includes('permission')) {
+              throw new Error(`API 金鑰無效或無權限使用模型「${reqModelId}」（HTTP ${response.status}）。`);
+            }
+            throw new Error(msg || `HTTP 錯誤狀態碼 ${response.status}`);
           }
+
+          if (!data || !Array.isArray(data.candidates) || data.candidates.length === 0) {
+            throw new Error('Gemini API 回傳資料中無候選回答（candidates 為空）。');
+          }
+
+          const rawText = data.candidates[0]?.content?.parts?.[0]?.text || '';
+          const parsedAnalysis = parseAndValidateGeminiJson(rawText, castAspect);
+
+          if (!isCurrentRequest()) return;
+          if (activeAbortControllerRef.current === controller) {
+            activeAbortControllerRef.current = null;
+          }
+
+          const meta = {
+            sourceType: 'gemini_online',
+            sourceLabel: 'Gemini AI 線上解讀',
+            isOnlineAi: true,
+            requestedModelId: reqModelId,
+            apiVersion: apiVersion,
+            respondedModelVersion: (typeof data.modelVersion === 'string' && data.modelVersion.trim()) ? data.modelVersion.trim() : '未回傳',
+            errorReason: null
+          };
+
+          setGenerationMeta(meta);
+          setAiAnalysis(parsedAnalysis);
+          saveToHistory(divResult, parsedAnalysis, meta, requestId);
+        } catch (err) {
+          clearTimeout(timeoutId);
+          if (activeAbortControllerRef.current === controller) {
+            activeAbortControllerRef.current = null;
+          }
+          if (!isCurrentRequest()) return;
+
+          let errReason = err?.message || String(err);
+          if (didTimeout || (err && err.name === 'AbortError')) {
+            errReason = 'Gemini API 請求逾時（超過 30 秒），請檢查網路狀態後再試。';
+          }
+          console.warn(`呼叫 ${reqModelId} (${apiVersion}) 未完成:`, err);
+          applyOfflineFallback(errReason, 'offline_error_fallback', apiVersion);
         }
-        
-        // 重試均失敗，降級為離線解卦並標記錯誤
-        await setOfflineFallback(errorLogs.join(" | "));
       };
 
-      // 儲存至歷史紀錄
-      const saveToHistory = (divResult, aiParsed) => {
+      // 儲存至歷史紀錄（以跨工作階段唯一占卜識別碼 divinationUid 去重，與工作階段暫態 requestId 徹底分離）
+      const saveToHistory = (divResult, aiParsed, metaInfo, sessionRequestId) => {
+        if (!divResult || !aiParsed) return;
+        if (typeof sessionRequestId === 'number' && activeRequestIdRef.current !== sessionRequestId) {
+          return;
+        }
+        const castAspect = divResult.aspect || 'career';
+        const castQuestion = divResult.question || '一般運勢綜合占卜';
+        const castMode = divResult.mode || mode;
+        const stableDivinationUid = (typeof divResult.divinationUid === 'string' && divResult.divinationUid.trim())
+          ? divResult.divinationUid.trim()
+          : null;
+        lastSavedHistoryArgsRef.current = { divResult, aiParsed, metaInfo, sessionRequestId };
+        window.__MEIHUA_V2_TRIGGER_DUPLICATE_SAVE__ = () => {
+          const snap = lastSavedHistoryArgsRef.current;
+          if (snap) {
+            saveToHistory(snap.divResult, snap.aiParsed, snap.metaInfo, snap.sessionRequestId);
+          }
+        };
         const item = {
-          id: Date.now(),
-          question: question || '一般運勢綜合占卜',
-          mode: mode,
+          id: Date.now() + Math.floor(Math.random() * 1000000),
+          divinationUid: stableDivinationUid,
+          question: castQuestion,
+          aspect: castAspect,
+          aspectLabel: (ASPECT_MAP[castAspect] || ASPECT_OPTIONS[0]).fullLabel,
+          mode: castMode,
           shangName: divResult.shangGua.name,
           xiaName: divResult.xiaGua.name,
           movingYao: divResult.movingYao,
           guaName: getGuaName(divResult.shangGua, divResult.xiaGua),
           status: divResult.basicAnalysis.status,
           summary: aiParsed?.summary || '占卜已完成。',
+          generationMeta: metaInfo || null,
           result: divResult,
           aiAnalysis: aiParsed
         };
-        setHistory(prev => [item, ...prev].slice(0, 50)); // 上限 50 條
+        setHistory(prev => {
+          if (stableDivinationUid && prev.some(existing => (existing?.divinationUid || existing?.result?.divinationUid) === stableDivinationUid)) {
+            return prev;
+          }
+          return [item, ...prev].slice(0, 50); // 上限 50 條
+        });
       };
 
-      // 復原歷史紀錄
+      // 復原歷史紀錄（先使任何尚未完成的請求失效，再相容還原新舊格式紀錄，不破壞既有資料）
       const handleRestoreHistory = (item) => {
-        setResult(item.result);
+        clearCoinTossTimers();
+        invalidatePendingAiRequests();
+        setIsPlayingVideo(false);
+        setIsAnimating(false);
+        stopDivinationSound();
+        if (videoRef.current) {
+          try { videoRef.current.pause(); } catch (e) {}
+        }
+
+        const restoredAspect = resolveHistoryAspect(item);
+        const restoredQuestion = item.question || item.result?.question || '一般運勢綜合占卜';
+        const restoredMode = item.mode || item.result?.mode || 'time';
+        const restoredResult = item.result ? {
+          ...item.result,
+          mode: restoredMode,
+          question: restoredQuestion,
+          aspect: restoredAspect
+        } : null;
+        setResult(restoredResult);
         setAiAnalysis(item.aiAnalysis);
-        setQuestion(item.question);
-        setMode(item.mode);
+        setGenerationMeta(item.generationMeta || null);
+        setQuestion(restoredQuestion);
+        setSelectedAspect(restoredAspect);
+        setMode(restoredMode);
         setSelectedHistory(item.id);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
@@ -1703,10 +2527,20 @@
         }
       };
 
-      // 重置頁面
+      // 重置頁面（先使任何尚未完成的請求失效，避免過期回覆回寫）
       const handleReset = () => {
+        clearCoinTossTimers();
+        invalidatePendingAiRequests();
+        setIsPlayingVideo(false);
+        setIsAnimating(false);
+        stopDivinationSound();
+        if (videoRef.current) {
+          try { videoRef.current.pause(); } catch (e) {}
+        }
+
         setResult(null);
         setAiAnalysis(null);
+        setGenerationMeta(null);
         setNums({ n1: '', n2: '', n3: '' });
         setCharText('');
         setQuestion('');
@@ -1721,53 +2555,77 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
 
-      // 複製占卜報告
+      // 複製占卜報告（僅複製已完成之選定面向與共通欄位，不輸出其他四個未選面向）
       const handleCopyReport = () => {
-        if (!result) return;
+        if (!result || !aiAnalysis) return;
+        const activeAspect = result.aspect || 'career';
+        const aspectInfo = ASPECT_MAP[activeAspect] || ASPECT_OPTIONS[0];
+        const activeQuestion = result.question || '一般運勢綜合占卜';
         const mainGuaName = getGuaName(result.shangGua, result.xiaGua);
         const huGuaName = getGuaName(result.huShangGua, result.huXiaGua);
         const bianGuaName = getGuaName(result.bianShangGua, result.bianXiaGua);
+        const ctx = buildClassicalGuaContext(result);
+
+        const sourceLine = generationMeta
+          ? (generationMeta.isOnlineAi
+              ? `${generationMeta.sourceLabel}（選定模型：${generationMeta.requestedModelId}｜API：${generationMeta.apiVersion}｜回應版本：${generationMeta.respondedModelVersion}）`
+              : `${generationMeta.sourceLabel}（選定模型：${generationMeta.requestedModelId}）`)
+          : '離線基礎解讀';
 
         const report = `
 【梅花易數 ☯ AI 深度占卜報告】
 ────────────────────
 求占時間：${result.timestamp}
-求占問題：${question || '未填寫'}
+求占問題：${activeQuestion}
+求占面向：${aspectInfo.fullLabel}
 起卦背景：${result.detailsText}
+解讀來源：${sourceLine}
 
 【本卦】 (目前現狀)：${result.shangGua.nature}${result.xiaGua.nature}．${mainGuaName}卦
   └─ 體卦：${result.tiGua.name}${result.tiGua.element} | 用卦：${result.yongGua.name}${result.yongGua.element}
   └─ 生剋吉凶：${result.basicAnalysis.status}
 【互卦】 (事件過程)：${result.huShangGua.nature}${result.huXiaGua.nature}．${huGuaName}卦
-【變卦】 (最終結局)：${result.bianShangGua.nature}${result.bianXiaGua.nature}．${bianGuaName}卦 (動爻：第 ${result.movingYao} 爻)
+【變卦】 (最終結局)：${result.bianShangGua.nature}${result.bianXiaGua.nature}．${bianGuaName}卦 (動爻：第 ${result.movingYao} 爻・${ctx.movingYaoTitle})
 
 ────────────────────
 【吉利方位】
-${aiAnalysis?.direction ? aiAnalysis.direction.replace('｜', ' — ') : '演算中...'}
+${String(aiAnalysis.direction || '').replace('｜', ' — ')}
 
 【吉祥顏色】
-${aiAnalysis?.luckyColors ? aiAnalysis.luckyColors.join('、') : '演算中...'}
+${Array.isArray(aiAnalysis.luckyColors) ? aiAnalysis.luckyColors.join('、') : String(aiAnalysis.luckyColors || '')}
 
-【事業運勢】
-${aiAnalysis?.career || '演算中...'}
-
-【情感人際】
-${aiAnalysis?.love || '演算中...'}
-
-【財富狀況】
-${aiAnalysis?.wealth || '演算中...'}
-
-【家庭生活】
-${aiAnalysis?.family || '演算中...'}
-
-【身心健康】
-${aiAnalysis?.health || '演算中...'}
+【${aspectInfo.fullLabel}】
+${aiAnalysis[activeAspect] || ''}
 
 【神機批注】
-「 ${aiAnalysis?.summary || '冥思天機...'} 」
+「 ${aiAnalysis.summary || ''} 」
 ────────────────────
 下載自：梅花易數智能占卜系統
         `.trim();
+
+        window.__MEIHUA_V2_LAST_COPIED_REPORT__ = report;
+
+        const markCopied = () => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        };
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(report).then(markCopied).catch(() => {
+            const textArea = document.createElement("textarea");
+            textArea.value = report;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+              document.execCommand('copy');
+              markCopied();
+            } catch (err) {
+              alert("複製失敗，請手動複製！");
+            }
+            document.body.removeChild(textArea);
+          });
+          return;
+        }
 
         const textArea = document.createElement("textarea");
         textArea.value = report;
@@ -1775,8 +2633,7 @@ ${aiAnalysis?.health || '演算中...'}
         textArea.select();
         try {
           document.execCommand('copy');
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
+          markCopied();
         } catch (err) {
           alert("複製失敗，請手動複製！");
         }
@@ -1836,7 +2693,7 @@ ${aiAnalysis?.health || '演算中...'}
             <section className="lg:col-span-5 space-y-6">
               
               {/* 龜殼與銅錢互動區 */}
-              <div className="glass-card rounded-[2rem] p-6 relative overflow-hidden flex flex-col items-center justify-center min-h-[220px]">
+              <div className={`glass-card rounded-[2rem] ${mode === 'coin' ? 'p-4 sm:p-5' : 'p-6'} relative overflow-hidden flex flex-col items-center justify-center min-h-[220px]`}>
                 <div className="absolute -top-10 -left-10 w-24 h-24 rounded-full bg-jade-500/5 blur-2xl"></div>
                 <div className="absolute -bottom-10 -right-10 w-24 h-24 rounded-full bg-gold-500/5 blur-2xl"></div>
                 
@@ -1854,17 +2711,9 @@ ${aiAnalysis?.health || '演算中...'}
                   />
                 ) : isAnimating ? (
                   <div className="relative w-full flex flex-col items-center">
-                    {/* 龜殼搖晃動畫 */}
-                    <div className="relative w-32 h-24 animate-shake-shell">
-                      <div className="absolute bottom-[-10px] left-1/2 -translate-x-1/2 w-20 h-4 bg-black/50 blur-md rounded-full"></div>
-                      <div className="w-full h-full bg-gradient-to-br from-[#4e3629] via-[#2d1b10] to-[#120a06] rounded-[60%_60%_40%_40%] border-t-2 border-gold-500/30 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9)] relative overflow-hidden flex items-center justify-center">
-                        {/* 龜甲背部紋路 */}
-                        <div className="absolute inset-0 opacity-15" style={{ 
-                          backgroundImage: 'radial-gradient(circle at 50% 50%, transparent 20%, #d4af37 21%, transparent 22%)', 
-                          backgroundSize: '24px 24px' 
-                        }}></div>
-                        <div className="w-16 h-8 border border-gold-500/20 rounded-full"></div>
-                      </div>
+                    {/* 水墨龜甲搖晃動畫 */}
+                    <div className="relative w-32 h-24 flex items-center justify-center animate-ink-shell-shake">
+                      <img src="./assets/tortoise_shell_ink.webp" alt="水墨龜甲" className="w-28 h-auto object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.65)]" />
                     </div>
 
                     {/* 金幣噴灑動畫 */}
@@ -1926,9 +2775,28 @@ ${aiAnalysis?.health || '演算中...'}
                 </div>
 
                 <div className="space-y-4">
-                  {/* 求占問題 */}
+                  {/* 求占問題與五大面向聚焦選擇 */}
                   <div>
-                    <label className="text-[11px] text-neutral-400 mb-1.5 block ml-1">1. 默念並寫下您想諮詢的具體問題</label>
+                    <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                      <label className="text-[11px] text-neutral-400 ml-1">1. 選擇占問面向並寫下具體問題</label>
+                      <div className="flex gap-1 bg-black/40 p-1 rounded-full border border-white/5" role="group" aria-label="占問面向選擇">
+                        {ASPECT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            data-aspect-pill={opt.key}
+                            onClick={() => setSelectedAspect(opt.key)}
+                            className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all font-serif ${
+                              selectedAspect === opt.key
+                                ? 'bg-gold-500/20 text-gold-300 font-bold border border-gold-500/20'
+                                : 'text-neutral-500 hover:text-neutral-300 border border-transparent'
+                            }`}
+                          >
+                            {opt.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <textarea 
                       value={question}
                       onChange={(e) => setQuestion(e.target.value)}
@@ -2001,62 +2869,24 @@ ${aiAnalysis?.health || '演算中...'}
                     )}
 
                     {mode === 'coin' && (
-                      <div className="space-y-4 animate-in fade-in duration-300">
-                        <label className="text-[11px] text-neutral-400 block ml-1">2. 六爻起卦累積卦象 (由下至上)</label>
-                        <div className="bg-black/40 border border-white/5 rounded-xl p-4 flex flex-col items-center justify-center min-h-[140px]">
-                          {coinTossHistory.length === 0 ? (
-                            <div className="text-center text-xs text-neutral-600 italic py-6">
-                              暫無卦爻累積，請在上方沙盒搖卦起爻
-                            </div>
-                          ) : (
-                            <div className="flex flex-col gap-2.5 w-full max-w-[140px] py-2 items-center">
-                              {coinTossHistory.slice().reverse().map((h) => {
-                                const isMoving = h.isMoving;
-                                const lineType = h.lineType;
-                                
-                                // 爻線樣式
-                                let lineStyle = "h-2 rounded-sm bg-gradient-to-r ";
-                                if (isMoving) {
-                                  lineStyle += "from-yellow-400 via-gold-300 to-yellow-500 animate-yao-glow";
-                                } else {
-                                  lineStyle += "from-gold-600 via-gold-400 to-gold-600";
-                                }
-
-                                return (
-                                  <div key={h.step} className="w-full relative flex items-center justify-center h-4">
-                                    {lineType === 1 ? (
-                                      /* 陽爻 */
-                                      <div className={`w-full ${lineStyle}`} />
-                                    ) : (
-                                      /* 陰爻 */
-                                      <div className="w-full flex justify-between">
-                                        <div className={`w-[45%] ${lineStyle}`} />
-                                        <div className={`w-[45%] ${lineStyle}`} />
-                                      </div>
-                                    )}
-                                    <span className="absolute -left-12 text-[9px] text-neutral-500 font-serif">
-                                      {['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'][h.step - 1]}
-                                    </span>
-                                    <span className="absolute -right-16 text-[9px] text-neutral-400 font-serif">
-                                      {h.symbol}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-jade-400 block italic font-serif leading-relaxed text-center">
-                          ※ 3正為老陽(動) ➔ 記為 —o—；3反為老陰(動) ➔ 記為 —x—；<br />
-                          2正1反為少陰 ➔ 記為 — ─；1正2反為少陽 ➔ 記為 ───。
+                      <div className="animate-in fade-in duration-300">
+                        <div className="text-[11px] text-gold-300/90 font-serif text-center">
+                          請於上方「水墨龜甲・三錢成爻」案几點擊龜甲搖卦，六爻自初爻至上爻同步成卦
                         </div>
                       </div>
                     )}
                   </div>
 
+                  {/* 模型失效提醒（不自動換模，明確提示使用者手動更新選擇） */}
+                  {customApiKey && isSelectedModelUnavailable && (
+                    <div data-testid="retired-model-banner" className="bg-amber-950/40 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-[11px] text-amber-300 font-serif leading-relaxed">
+                      ⚠️ 目前選定的模型「{selectedModel}」已退役或不在最新可用模型清單中。系統不會私自替換模型，請點擊右上角 ⚙ 開啟設定更新清單並重新選擇。
+                    </div>
+                  )}
+
                   {/* 開始按鈕 */}
                   {mode !== 'coin' && (() => {
-                    const currentKey = `${mode}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
+                    const currentKey = `${mode}:${selectedAspect}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
                     const isAlreadyDivined = lastDivinedKey === currentKey;
                     const buttonClass = isAlreadyDivined
                       ? "w-full mt-2 border border-gold-500/40 text-gold-500/60 bg-transparent py-4 rounded-xl flex items-center justify-center gap-2 text-sm tracking-widest font-serif cursor-not-allowed select-none"
@@ -2128,8 +2958,11 @@ ${aiAnalysis?.health || '演算中...'}
                         }`}
                       >
                         <div className="space-y-1 select-none flex-1 min-w-0 pr-2">
-                          <div className="text-xs font-semibold text-neutral-200 truncate font-serif">
-                            問：{item.question}
+                          <div className="text-xs font-semibold text-neutral-200 truncate font-serif flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-gold-500/15 border border-gold-500/25 text-[9px] text-gold-300 flex-shrink-0">
+                              {(ASPECT_MAP[resolveHistoryAspect(item)] || ASPECT_OPTIONS[0]).shortLabel}
+                            </span>
+                            <span className="truncate">問：{item.question}</span>
                           </div>
                           <div className="flex gap-2 text-[10px] text-neutral-400 font-serif">
                             <span>{item.guaName}卦</span>
@@ -2209,9 +3042,16 @@ ${aiAnalysis?.health || '演算中...'}
                     </button>
                     <button 
                       onClick={handleCopyReport}
-                      className="flex items-center gap-1.5 px-4 py-2 bg-gold-500/10 border border-gold-500/20 rounded-full text-[11px] text-gold-500 hover:bg-gold-500/20 active:scale-95 transition-all font-serif"
+                      disabled={!aiAnalysis}
+                      className={`flex items-center gap-1.5 px-4 py-2 bg-gold-500/10 border border-gold-500/20 rounded-full text-[11px] font-serif transition-all ${
+                        !aiAnalysis
+                          ? 'text-neutral-500 opacity-50 cursor-not-allowed'
+                          : 'text-gold-500 hover:bg-gold-500/20 active:scale-95'
+                      }`}
                     >
-                      {copied ? (
+                      {!aiAnalysis ? (
+                        <span>推演解讀中...</span>
+                      ) : copied ? (
                         <>
                           <svg className="w-3.5 h-3.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" /></svg>
                           報告已複製
@@ -2223,14 +3063,6 @@ ${aiAnalysis?.health || '演算中...'}
                         </>
                       )}
                     </button>
-                  </div>
-
-                  {/* 起卦背景說明 */}
-                  <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 text-center">
-                    <p className="text-xs text-neutral-400 font-serif">
-                      <strong className="text-gold-500/80 mr-1.5">起卦法門：</strong>
-                      {result.detailsText}
-                    </p>
                   </div>
 
                   {/* 三卦視覺化卡片 (本卦、互卦、變卦) */}
@@ -2357,8 +3189,8 @@ ${aiAnalysis?.health || '演算中...'}
                           </div>
                           {aiAnalysis?.direction ? (
                             <div>
-                              <div className="text-gold-300 font-bold font-serif" style={{fontSize: `${fontSize}px`}}>{aiAnalysis.direction.split('｜')[0]}</div>
-                              <div className="text-neutral-400 mt-1 leading-snug font-serif" style={{fontSize: `${Math.max(fontSize - 2, 9)}px`}}>{aiAnalysis.direction.split('｜')[1] || ''}</div>
+                              <div className="text-gold-300 font-bold font-serif" style={{fontSize: `${fontSize}px`}}>{String(aiAnalysis.direction).split(/[｜|]/)[0]}</div>
+                              <div className="text-neutral-400 mt-1 leading-snug font-serif" style={{fontSize: `${Math.max(fontSize - 2, 9)}px`}}>{String(aiAnalysis.direction).split(/[｜|]/)[1] || ''}</div>
                             </div>
                           ) : (
                             <div className="animate-pulse space-y-1.5"><div className="h-2 bg-white/10 rounded w-16"></div><div className="h-2 bg-white/10 rounded w-24"></div></div>
@@ -2382,7 +3214,7 @@ ${aiAnalysis?.health || '演算中...'}
                           </div>
                           {aiAnalysis?.luckyColors ? (
                             <div className="flex flex-wrap gap-1.5">
-                              {aiAnalysis.luckyColors.map((color, i) => (
+                              {(Array.isArray(aiAnalysis.luckyColors) ? aiAnalysis.luckyColors : [String(aiAnalysis.luckyColors)]).map((color, i) => (
                                 <span key={i} className="px-2 py-0.5 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 font-serif" style={{fontSize: `${Math.max(fontSize - 2, 9)}px`}}>{color}</span>
                               ))}
                             </div>
@@ -2393,28 +3225,29 @@ ${aiAnalysis?.health || '演算中...'}
                       </div>
                     )}
 
-                    {/* AI 解卦折疊面板 */}
-                    <div className="space-y-2">
-                      <AnalysisCard
-                         icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>}
-                         title="事業工作" content={aiAnalysis?.career} loading={!aiAnalysis}
-                       />
-                      <AnalysisCard
-                         icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>}
-                         title="情感人際" content={aiAnalysis?.love} loading={!aiAnalysis}
-                       />
-                      <AnalysisCard
-                         icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6 L15.5 12 L12 18 L8.5 12 Z"/></svg>}
-                         title="財富狀況" content={aiAnalysis?.wealth} loading={!aiAnalysis}
-                       />
-                      <AnalysisCard
-                         icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>}
-                         title="家庭生活" content={aiAnalysis?.family} loading={!aiAnalysis}
-                       />
-                      <AnalysisCard
-                         icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="7.5" x2="12" y2="16.5"/><line x1="7.5" y1="12" x2="16.5" y2="12"/><path d="M15.5 17 Q19 13.5 17 10.5" strokeWidth="0.9" opacity="0.55"/></svg>}
-                         title="健康預警" content={aiAnalysis?.health} loading={!aiAnalysis}
-                       />
+                    {/* AI 解卦折疊面板：僅集中呈現當次起卦選定的唯一面向，保留原作解讀卡片視覺樣式 */}
+                    <div className="space-y-2" data-testid="single-aspect-card-container">
+                      {(() => {
+                        const activeAspect = result.aspect || 'career';
+                        const aspectIcons = {
+                          career: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>,
+                          love: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>,
+                          wealth: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6 L15.5 12 L12 18 L8.5 12 Z"/></svg>,
+                          family: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,
+                          health: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="7.5" x2="12" y2="16.5"/><line x1="7.5" y1="12" x2="16.5" y2="12"/><path d="M15.5 17 Q19 13.5 17 10.5" strokeWidth="0.9" opacity="0.55"/></svg>
+                        };
+                        const aspectTitle = (ASPECT_MAP[activeAspect] || ASPECT_OPTIONS[0]).fullLabel;
+                        return (
+                          <AnalysisCard
+                            key={activeAspect}
+                            icon={aspectIcons[activeAspect] || aspectIcons.career}
+                            title={aspectTitle}
+                            content={aiAnalysis?.[activeAspect]}
+                            loading={!aiAnalysis}
+                            defaultOpen={true}
+                          />
+                        );
+                      })()}
                     </div>
 
                     {/* 神機總結 */}
@@ -2633,7 +3466,7 @@ ${aiAnalysis?.health || '演算中...'}
                         <strong className="text-gold-500/90 text-xs">每次投擲結果映射：</strong>
                         <div className="grid grid-cols-2 gap-3 text-[11px] text-neutral-300 font-serif">
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
-                            <span className="text-gold-400 font-bold">3 個正面 (字) ➔ 老陽 (—o—)</span>
+                            <span className="text-gold-400 font-bold">3 個正面 ➔ 老陽 (—o—)</span>
                             <span className="text-[10px] text-neutral-500 mt-1">動爻。本卦為陽爻，變卦中翻轉變為陰爻。</span>
                           </div>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
@@ -2645,7 +3478,7 @@ ${aiAnalysis?.health || '演算中...'}
                             <span className="text-[10px] text-neutral-500 mt-1">靜爻。本卦為陽爻，變卦中保持不變。</span>
                           </div>
                           <div className="bg-white/5 p-2 rounded flex flex-col justify-between">
-                            <span className="text-gold-400 font-bold">3 個反面 (幕) ➔ 老陰 (—x—)</span>
+                            <span className="text-gold-400 font-bold">3 個反面 ➔ 老陰 (—x—)</span>
                             <span className="text-[10px] text-neutral-500 mt-1">動爻。本卦為陰爻，變卦中翻轉變為陽爻。</span>
                           </div>
                         </div>
@@ -2666,6 +3499,9 @@ ${aiAnalysis?.health || '演算中...'}
               <SettingsModal 
                 currentKey={customApiKey} 
                 currentModel={selectedModel}
+                modelCatalog={modelCatalogState.models}
+                catalogUpdatedAt={modelCatalogState.updatedAt}
+                onCatalogUpdated={handleModelCatalogUpdated}
                 onSave={saveSettings} 
                 onClose={() => setShowSettings(false)} 
               />
@@ -2799,10 +3635,12 @@ ${aiAnalysis?.health || '演算中...'}
       );
     };
 
-    // AI分析項目卡片組件
-    const AnalysisCard = ({ icon, title, content, loading }) => {
-      const [open, setOpen] = useState(false);
-      // 當內容從 loading -> loaded 時，不自動展開，讓使用者自行選擇
+    // AI分析項目卡片組件（保留原創視覺樣式，支援單一選定面向預設展開）
+    const AnalysisCard = ({ icon, title, content, loading, defaultOpen = false }) => {
+      const [open, setOpen] = useState(defaultOpen);
+      useEffect(() => {
+        if (defaultOpen) setOpen(true);
+      }, [title, defaultOpen]);
       return (
         <div className="glass-card rounded-[1.5rem] overflow-hidden transition-all border border-white/5 hover:border-gold-500/20">
           {/* 折疊標題列 */}
@@ -2837,7 +3675,7 @@ ${aiAnalysis?.health || '演算中...'}
                   <div className="h-2 bg-white/10 rounded w-2/3"></div>
                 </div>
               ) : (
-                <p className="text-neutral-300 leading-relaxed font-serif text-justify" style={{fontSize: 'inherit'}}>
+                <p className="text-neutral-300 leading-relaxed font-serif text-justify whitespace-pre-line" style={{fontSize: 'inherit'}}>
                   {content}
                 </p>
               )}
@@ -2847,16 +3685,113 @@ ${aiAnalysis?.health || '演算中...'}
       );
     };
 
-    // 金鑰與模型設定彈窗組件
-    const SettingsModal = ({ currentKey, currentModel, onSave, onClose }) => {
-      const [key, setKey] = useState(currentKey);
-      const [model, setModel] = useState(() => {
-        if (currentModel === 'gemini-1.5-flash') return 'gemini-2.0-flash';
-        if (currentModel === 'gemini-1.5-pro') return 'gemini-2.5-pro';
-        if (currentModel === 'gemini-flash-latest') return 'gemini-2.0-flash';
-        if (currentModel === 'gemini-pro-latest') return 'gemini-2.5-pro';
-        return currentModel || 'gemini-2.0-flash';
-      });
+    // 金鑰與模型設定彈窗組件（保留原始金色與深色介面，新增「更新可用模型清單」與退役提醒）
+    const SettingsModal = ({ currentKey, currentModel, modelCatalog, catalogUpdatedAt, onCatalogUpdated, onSave, onClose }) => {
+      const [key, setKey] = useState(currentKey || '');
+      const [model, setModel] = useState(() => (currentModel && currentModel.trim()) ? currentModel.trim() : DEFAULT_MODEL_ID);
+      const [isUpdatingList, setIsUpdatingList] = useState(false);
+      const [listFeedback, setListFeedback] = useState(null);
+
+      const safeCatalog = Array.isArray(modelCatalog) && modelCatalog.length > 0 ? modelCatalog : INITIAL_MODEL_CATALOG;
+      const inCatalog = safeCatalog.some(m => m.id === model);
+      const isRetiredOrMissing = KNOWN_RETIRED_MODELS.has((model || '').toLowerCase()) || !inCatalog;
+
+      const fileInputRef = useRef(null);
+
+      const handleExportLocalConfig = () => {
+        const payload = {
+          schema: 'meihua-v2-local-settings-v1',
+          exportedAt: new Date().toISOString(),
+          apiKey: key || '',
+          selectedModel: model || DEFAULT_MODEL_ID,
+          modelCatalog: {
+            models: safeCatalog,
+            updatedAt: catalogUpdatedAt || null
+          }
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'meihua_v2_local_settings.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setListFeedback({
+          type: 'ok',
+          text: '已匯出本機設定檔（僅存於您的電腦本機，可用於固定入口一次性承接或跨瀏覽器備份）。'
+        });
+      };
+
+      const handleImportLocalConfig = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.target?.result || '{}'));
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('設定檔格式無效');
+            }
+            const nextKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : key;
+            const nextModel = (typeof parsed.selectedModel === 'string' && parsed.selectedModel.trim())
+              ? parsed.selectedModel.trim()
+              : model;
+            if (parsed.modelCatalog && Array.isArray(parsed.modelCatalog.models) && parsed.modelCatalog.models.length > 0) {
+              onCatalogUpdated({
+                models: parsed.modelCatalog.models,
+                updatedAt: parsed.modelCatalog.updatedAt || new Date().toLocaleString('zh-TW', { hour12: false })
+              });
+            }
+            setKey(nextKey);
+            setModel(nextModel);
+            safeLocalStorage.setItem(V2_STORAGE_KEYS.API_KEY, nextKey);
+            safeLocalStorage.setItem(V2_STORAGE_KEYS.MODEL, nextModel);
+            setListFeedback({
+              type: 'ok',
+              text: '已成功匯入並儲存本機金鑰與模型設定！請點選下方「儲存配置」生效。'
+            });
+          } catch (err) {
+            setListFeedback({
+              type: 'err',
+              text: '匯入失敗：所選檔案非有效的梅花易占本機設定檔。'
+            });
+          } finally {
+            if (fileInputRef.current) fileInputRef.current.value = '';
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      };
+
+      const handleUpdateModelList = async () => {
+        if (isUpdatingList) return;
+        setIsUpdatingList(true);
+        setListFeedback(null);
+        try {
+          const resultObj = await fetchAvailableGeminiModels(key || apiKey);
+          onCatalogUpdated(resultObj);
+          const stillAvailable = resultObj.models.some(m => m.id === model);
+          if (!stillAvailable) {
+            setListFeedback({
+              type: 'warn',
+              text: `已成功取得 ${resultObj.models.length} 個可用文字模型（共讀取 ${resultObj.pagesFetched} 頁）。注意：您原先選定的「${model}」不在目前可用清單中，系統未自動更換，請手動重新選擇模型。`
+            });
+          } else {
+            setListFeedback({
+              type: 'ok',
+              text: `已成功更新可用模型清單（共 ${resultObj.models.length} 個相容文字模型，讀取 ${resultObj.pagesFetched} 頁）。`
+            });
+          }
+        } catch (err) {
+          setListFeedback({
+            type: 'err',
+            text: err?.message || '更新可用模型清單失敗；已保留既有模型清單與設定。'
+          });
+        } finally {
+          setIsUpdatingList(false);
+        }
+      };
 
       return (
         <div className="glass-card max-w-sm w-full rounded-[2.5rem] p-6 space-y-6 relative animate-in zoom-in-95 duration-200">
@@ -2890,35 +3825,112 @@ ${aiAnalysis?.health || '演算中...'}
               )}
             </div>
 
-            {/* 模型選擇 */}
-            <div className="space-y-1">
-              <label className="text-[11px] text-neutral-400 block ml-1">選擇 AI 解卦模型：</label>
+            {/* 模型選擇與動態更新 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] text-neutral-400 block ml-1">選擇 AI 解卦模型：</label>
+                {catalogUpdatedAt && (
+                  <span data-testid="model-catalog-updated-at" className="text-[9px] text-neutral-500 font-serif">
+                    更新於：{catalogUpdatedAt}
+                  </span>
+                )}
+              </div>
               <select
+                data-testid="model-select"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full bg-black/60 border border-white/10 rounded-xl p-3 focus:outline-none focus:border-gold-500/40 text-xs text-gold-200"
               >
-                <option value="gemini-2.0-flash">Gemini 2.0 Flash (推薦 - 高速且支援最廣)</option>
-                <option value="gemini-2.5-flash">Gemini 2.5 Flash (推薦 - 最新主力模型)</option>
-                <option value="gemini-2.5-pro">Gemini 2.5 Pro (高推理深度 - 適合複雜分析)</option>
-                <option value="gemini-3.5-flash">Gemini 3.5 Flash (新世代中階)</option>
-                <option value="gemini-flash-latest">Gemini 1.5 Flash (舊版備用)</option>
-                <option value="gemini-pro-latest">Gemini 1.5 Pro (舊版備用)</option>
+                {!inCatalog && model && (
+                  <option value={model}>
+                    ⚠️ {model}（需重新選擇：已退役或不在目前可用清單）
+                  </option>
+                )}
+                {safeCatalog.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.displayName} ({m.id}){m.tag ? ` — ${m.tag}` : ''}
+                  </option>
+                ))}
               </select>
+
+              {isRetiredOrMissing && (
+                <div data-testid="modal-retired-warning" className="text-[10px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-2.5 py-1.5 font-serif leading-snug">
+                  ⚠️ 原選定模型「{model}」已退役或不在目前可用清單中，請從選單重新選擇模型後儲存。
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="refresh-models-btn"
+                onClick={handleUpdateModelList}
+                disabled={isUpdatingList}
+                className="w-full bg-gold-500/10 hover:bg-gold-500/20 border border-gold-500/30 text-gold-300 font-bold py-2 rounded-xl transition-all text-[11px] font-serif disabled:opacity-50"
+              >
+                {isUpdatingList ? '正在查詢可用模型清單...' : '更新可用模型清單'}
+              </button>
+
+              {listFeedback && (
+                <div
+                  data-testid="model-refresh-feedback"
+                  className={`text-[10px] rounded-lg px-2.5 py-1.5 font-serif leading-snug border ${
+                    listFeedback.type === 'ok'
+                      ? 'bg-jade-500/10 border-jade-500/30 text-jade-300'
+                      : listFeedback.type === 'warn'
+                      ? 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+                      : 'bg-red-950/40 border-red-500/30 text-red-300'
+                  }`}
+                >
+                  {listFeedback.text}
+                </div>
+              )}
             </div>
 
             {/* 儲存按鈕 */}
             <button
+              data-testid="save-settings-btn"
               onClick={() => onSave(key, model)}
               className="w-full bg-gradient-to-r from-gold-700 to-gold-500 text-black font-bold py-3 rounded-xl hover:brightness-110 transition-all text-xs font-serif"
             >
-              儲存配置
+              儲存配置（跨版自動延續）
             </button>
 
-            {/* 快取清除與重置按鈕 (供手動更新 app 時強制清空快取) */}
+            {/* 本機設定備份與跨入口一次性承接（純本機離線處理，不上傳網路） */}
+            <div className="pt-1 border-t border-white/5 space-y-1.5">
+              <div className="text-[9px] text-neutral-500 font-serif text-center">
+                固定入口設定自動跨版保存；如需跨埠號或跨瀏覽器承接，可使用本機設定檔：
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="export-local-config-btn"
+                  onClick={handleExportLocalConfig}
+                  className="bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 py-2 rounded-xl text-[10px] font-serif transition-all"
+                >
+                  ⬇ 匯出本機設定
+                </button>
+                <button
+                  type="button"
+                  data-testid="import-local-config-btn"
+                  onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                  className="bg-white/5 hover:bg-white/10 border border-white/10 text-gold-300 py-2 rounded-xl text-[10px] font-serif transition-all"
+                >
+                  ⬆ 匯入本機設定
+                </button>
+                <input
+                  ref={fileInputRef}
+                  data-testid="import-local-config-input"
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportLocalConfig}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            {/* 快取清除與重置按鈕 (僅清除第二版自身快取與紀錄) */}
             <button
               onClick={() => {
-                if (confirm("確定要清除所有系統快取並重設嗎？這將會強制重新載入頁面並更新。")) {
+                if (confirm("確定要清除第二版系統快取並重設嗎？這不會影響原創第一版的設定與紀錄。")) {
                   if (typeof window.clearSystemCache === 'function') {
                     window.clearSystemCache();
                   } else {
@@ -3372,13 +4384,13 @@ ${aiAnalysis?.health || '演算中...'}
     root.render(<PlumBlossomApp />);
   </script>
 
-  <!-- Register Service Worker for PWA -->
+  <!-- Register Service Worker for PWA (僅在 http/https 協定下啟用，直接雙擊 file:// 本機開啟時靜默跳過不報錯) -->
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then((reg) => console.log('Service Worker Registered successfully! Scope:', reg.scope))
-          .catch((err) => console.error('Service Worker registration failed:', err));
+        navigator.serviceWorker.register('./sw.js', { scope: './' })
+          .then((reg) => console.log('Service Worker V2 Registered successfully! Scope:', reg.scope))
+          .catch((err) => console.error('Service Worker V2 registration failed:', err));
       });
     }
   </script>

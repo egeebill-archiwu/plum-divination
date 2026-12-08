@@ -1,8 +1,9 @@
 {
-  "name": "梅花易數 ☯ 智能占卜系統",
-  "short_name": "梅花易數",
-  "description": "基於宋代邵康節大師《梅花易數》與易經智慧的智能占卜系統。",
+  "name": "梅花易數 ☯ 智能占卜系統（原創第二版）",
+  "short_name": "梅花易數 V2",
+  "description": "基於宋代邵康節大師《梅花易數》與易經智慧的智能占卜系統（原創第二版 XG-004-CORR-04-RELEASE）。",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "theme_color": "#080a09",
