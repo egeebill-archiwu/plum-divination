@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'plum-divination-v2-stable-';
-const CACHE_NAME = 'plum-divination-v2-stable-xg005-corr02';
+const CACHE_NAME = 'plum-divination-v2-stable-xg005-corr03';
 const ASSETS = [
   './',
   './index.html',

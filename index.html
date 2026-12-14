@@ -530,7 +530,7 @@
     // ==========================================
     // XG-004 原創第二版穩定跨版儲存機制：永久固定儲存鍵、自動安全承接 V2 舊版設定（絕不觸碰原創 V1 鍵名）
     // ==========================================
-    const V2_BUILD_VERSION = 'MEIHUA-XG-005-CORR-02';
+    const V2_BUILD_VERSION = 'MEIHUA-XG-005-CORR-03';
     const V2_STORAGE_KEYS = {
       FONT_SIZE: 'meihua_v2_stable_font_size',
       API_KEY: 'meihua_v2_stable_gemini_api_key',
@@ -2265,6 +2265,7 @@
 7. 「summary」（神機批注）須切合當次問句與本變卦意，凝練成一句具原作古典韻味的點睛批注。
 8. 「direction」（最吉利方位與五行理由，格式為「方位｜理由」）與「luckyColors」（兩至三個吉祥顏色）請依體用五行生剋與八卦方位推演，作為開運參考，不作無根據的絕對保證。
 9. 若問題涉及身心健康、財務投資或重大人生安排，請以易理啟示、生活調適與風險提醒為主，不將占卜視為醫療診斷、投資獲利保證或必然宿命預測。
+10. 篇幅與精煉引導（依問事深淺自然拿捏，切勿生硬截斷）：一般解卦約 250～350 個中文字；簡單問事可適度縮短，深入問事可自然延伸。請先回答問題，再融入本卦、互卦、動爻、變卦及體用關係，減少重複解釋、冗長修飾及重複結論，並保留原作易理深度、古典韻味、文字溫度與方向感。
 
 請嚴格回覆純 JSON 格式，不要包含任何額外 markdown 標記：
 {
@@ -3801,8 +3802,12 @@ ${aiAnalysis[activeAspect] || ''}
                     {aiAnalysis?.summary && (
                       <div className="bg-gradient-to-r from-gold-900/10 via-gold-500/5 to-gold-900/10 border border-gold-500/20 p-6 rounded-[2rem] text-center backdrop-blur-sm shadow-lg">
                         <span className="text-[9px] text-gold-500/60 font-serif tracking-[0.4em] uppercase block mb-1">Zen Verse</span>
-                        <p className="italic text-gold-200/90 font-serif text-[15px] leading-relaxed tracking-wide px-4">
-                          「 {aiAnalysis.summary} 」
+                        <p
+                          data-testid="zen-verse-summary"
+                          className="italic text-gold-200/90 font-serif text-[15px] leading-relaxed tracking-wide px-4"
+                          style={{ lineBreak: 'strict' }}
+                        >
+                          {`「\u2060${String(aiAnalysis.summary).trim()}\u2060」`}
                         </p>
                       </div>
                     )}
