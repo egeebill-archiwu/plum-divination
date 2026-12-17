@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'plum-divination-v2-stable-';
-const CACHE_NAME = 'plum-divination-v2-stable-xg005-corr03';
+const CACHE_NAME = 'plum-divination-v2-stable-xg005-corr09';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './vendor/tailwindcss.js',
   './vendor/cnchar.min.js',
   './vendor/cnchar.trad.min.js',
+  './vendor/unihan_strokes_supplement.js',
   './gua_data.js',
   './zhouyi_yao_ci.js',
   './shaoyong_plum.jpg',

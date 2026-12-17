@@ -131,6 +131,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/cnchar.min.js"></script>
   <script src="./vendor/cnchar.trad.min.js"></script>
+  <script src="./vendor/unihan_strokes_supplement.js"></script>
   
   <!-- 易經六十四卦卦義資料庫（原創保留）與周易三百八十四爻經文補充 -->
   <script src="./gua_data.js"></script>
@@ -530,7 +531,7 @@
     // ==========================================
     // XG-004 原創第二版穩定跨版儲存機制：永久固定儲存鍵、自動安全承接 V2 舊版設定（絕不觸碰原創 V1 鍵名）
     // ==========================================
-    const V2_BUILD_VERSION = 'MEIHUA-XG-005-CORR-03';
+    const V2_BUILD_VERSION = 'MEIHUA-XG-005-CORR-09';
     const V2_STORAGE_KEYS = {
       FONT_SIZE: 'meihua_v2_stable_font_size',
       API_KEY: 'meihua_v2_stable_gemini_api_key',
@@ -641,7 +642,8 @@
       { key: 'love', shortLabel: '情感', fullLabel: '情感人際' },
       { key: 'wealth', shortLabel: '財富', fullLabel: '財富狀況' },
       { key: 'family', shortLabel: '家庭', fullLabel: '家庭生活' },
-      { key: 'health', shortLabel: '健康', fullLabel: '身心健康' }
+      { key: 'health', shortLabel: '健康', fullLabel: '身心健康' },
+      { key: 'other', shortLabel: '其它', fullLabel: '其它' }
     ];
 
     const ASPECT_MAP = ASPECT_OPTIONS.reduce((acc, item) => {
@@ -1210,6 +1212,11 @@
       const [question, setQuestion] = useState('');
       const [nums, setNums] = useState({ n1: '', n2: '', n3: '' });
       const [charText, setCharText] = useState('');
+      const [charInputError, setCharInputError] = useState('');
+      const [manualStrokeChar, setManualStrokeChar] = useState('');
+      const [manualStrokeInput, setManualStrokeInput] = useState('');
+      const [manualStrokeError, setManualStrokeError] = useState('');
+      const [manualStrokeConfirmed, setManualStrokeConfirmed] = useState(null);
       
       // 時間起卦的預設日期時間
       const [dateTime, setDateTime] = useState(() => {
@@ -1704,20 +1711,119 @@
       };
 
 
-      // 繁體字筆劃計算安全包裝
-      const getCharStrokeCount = (char) => {
-        if (typeof cnchar !== 'undefined') {
+      // 單一合法漢字判斷（含 BMP、擴展 A 及擴展 B 以上合法漢字，絕不接受英數字或標點）
+      const isSingleHanziChar = (ch) => {
+        if (typeof ch !== 'string' || Array.from(ch).length !== 1) return false;
+        return /^[\u4e00-\u9fff\u3400-\u4dbf\u{20000}-\u{323af}]$/u.test(ch);
+      };
+
+      // 兩層本機筆畫可靠查詢：優先既有 cnchar 字庫，未收錄時才查詢 Unihan 繁體補充字庫（絕不覆蓋既有字庫，亦不虛構筆畫）
+      const getCharStrokeInfo = (char) => {
+        if (!isSingleHanziChar(char)) return null;
+        if (typeof cnchar !== 'undefined' && typeof cnchar.stroke === 'function') {
           try {
-            const count = cnchar.stroke(char);
-            if (typeof count === 'number') return count;
-            if (Array.isArray(count) && count.length > 0) return count[0];
+            const raw = cnchar.stroke(char);
+            const count = Array.isArray(raw) ? raw[0] : raw;
+            if (typeof count === 'number' && Number.isInteger(count) && count > 0) {
+              return { strokes: count, strokeSource: 'lexicon_cnchar' };
+            }
           } catch (e) {
             console.warn("cnchar count error for: " + char, e);
           }
         }
-        // 萬一載入失敗，採用簡單的 Unicode 降級雜湊
-        return (char.charCodeAt(0) % 12) + 3;
+        if (typeof window.getUnihanSupplementStroke === 'function') {
+          try {
+            const supCount = window.getUnihanSupplementStroke(char);
+            if (typeof supCount === 'number' && Number.isInteger(supCount) && supCount > 0) {
+              return { strokes: supCount, strokeSource: 'lexicon_unihan' };
+            }
+          } catch (e) {
+            console.warn("unihan supplement count error for: " + char, e);
+          }
+        }
+        return null;
       };
+
+      const getCharStrokeCount = (char) => {
+        const info = getCharStrokeInfo(char);
+        return info ? info.strokes : null;
+      };
+
+      const getStrokeSourceLabel = (strokeSource) => {
+        if (strokeSource === 'user_confirmed') return '使用者人工確認';
+        if (strokeSource === 'lexicon_unihan') return '本機補充字庫（Unihan 繁體筆畫）';
+        return '內置字庫自動取得';
+      };
+
+      const clearManualStrokeState = () => {
+        setManualStrokeChar('');
+        setManualStrokeInput('');
+        setManualStrokeError('');
+        setManualStrokeConfirmed(null);
+      };
+
+      const handleConfirmManualStroke = () => {
+        if (!manualStrokeChar || !isSingleHanziChar(manualStrokeChar)) return;
+        const raw = (manualStrokeInput || '').trim();
+        if (!/^\d+$/.test(raw)) {
+          setManualStrokeError('請輸入 1 至 84 之間的正整數總筆畫數（不接受空白、零、負數、小數或非數字）。');
+          return;
+        }
+        const parsed = parseInt(raw, 10);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 84) {
+          setManualStrokeError('筆畫數須為 1 至 84 之間的合理正整數，請重新確認。');
+          return;
+        }
+        setManualStrokeError('');
+        setCharInputError('');
+        setManualStrokeConfirmed({ char: manualStrokeChar, strokes: parsed });
+      };
+
+      // 從占卜結果或既有歷史紀錄安全還原測字資訊（絕不讀取目前左側輸入欄之新字）
+      const extractCharDivinationInfo = (divObj) => {
+        if (!divObj || typeof divObj !== 'object') return null;
+        if (divObj.charDivination && typeof divObj.charDivination.char === 'string' && divObj.charDivination.char.trim()) {
+          return {
+            char: divObj.charDivination.char.trim(),
+            strokes: Number(divObj.charDivination.strokes) || null,
+            shichen: String(divObj.charDivination.shichen || ''),
+            strokeSource: String(divObj.charDivination.strokeSource || 'lexicon_cnchar'),
+            isLegacyMultiChar: Boolean(divObj.charDivination.isLegacyMultiChar)
+          };
+        }
+        const details = String(divObj.detailsText || '');
+        const singleMatch = details.match(/單字占「([^」]+)」\((\d+)劃(?:・([^)]+))?\)\s*\|\s*起卦時間：([^\s|]+)/);
+        if (singleMatch) {
+          const srcTag = singleMatch[3] || '';
+          const parsedSource = srcTag.includes('使用者確認')
+            ? 'user_confirmed'
+            : (srcTag.includes('補充字庫') || srcTag.includes('Unihan'))
+              ? 'lexicon_unihan'
+              : 'lexicon_cnchar';
+          return {
+            char: singleMatch[1],
+            strokes: Number(singleMatch[2]),
+            shichen: singleMatch[4],
+            strokeSource: parsedSource,
+            isLegacyMultiChar: false
+          };
+        }
+        const multiMatch = details.match(/多字占「([^」]+)」\[(\d+)劃\]\s*＆\s*「([^」]+)」\[(\d+)劃\]\s*\|\s*時辰：([^\s|]+)/);
+        if (multiMatch) {
+          return {
+            char: `${multiMatch[1]}${multiMatch[3]}`,
+            strokes: Number(multiMatch[2]) + Number(multiMatch[4]),
+            shichen: multiMatch[5],
+            strokeSource: 'lexicon_cnchar',
+            isLegacyMultiChar: true
+          };
+        }
+        return null;
+      };
+
+      window.__MEIHUA_V2_GET_CHAR_STROKE__ = getCharStrokeCount;
+      window.__MEIHUA_V2_GET_CHAR_STROKE_INFO__ = getCharStrokeInfo;
+      window.__MEIHUA_V2_EXTRACT_CHAR_INFO__ = extractCharDivinationInfo;
 
       // 模擬硬幣落地音效
       const playCoinLandingSound = () => {
@@ -1940,12 +2046,13 @@
         const castMode = mode;
         const castQuestion = (question || '').trim() || '一般運勢綜合占卜';
         const castAspect = selectedAspect || 'career';
-        const currentKey = `${castMode}:${castAspect}:${question}:${castMode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : castMode === 'char' ? charText : castMode === 'time' ? dateTime : ''}`;
+        const currentKey = `${castMode}:${castAspect}:${question}:${castMode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : castMode === 'char' ? charText.trim() : castMode === 'time' ? dateTime : ''}`;
 
         let n1, n2, n3;
         let detailsText = "";
         
         // 1. 根據起卦模式計算靈動數（嚴格維持原作公式，選擇面向絕不影響起卦數理）
+        let charDivinationMeta = null;
         if (castMode === 'number') {
           if (!nums.n1 || !nums.n2 || !nums.n3) return;
           n1 = parseInt(nums.n1);
@@ -1967,37 +2074,65 @@
           detailsText = `時間起卦：${date.getFullYear()}年 (農曆${yBranchName}年) ${month}月${day}日 ${date.getHours()}時 (${hBranchName}時)`;
         } 
         else if (castMode === 'char') {
-          const chineseChars = charText.replace(/[^\u4e00-\u9fa5]/g, '');
-          if (chineseChars.length === 0) {
-            alert("請至少輸入一個中文字！");
+          const trimmedRaw = charText.trim();
+          const allChars = Array.from(trimmedRaw);
+          const hanziChars = allChars.filter(ch => isSingleHanziChar(ch));
+          const nonHanziChars = allChars.filter(ch => !isSingleHanziChar(ch));
+
+          if (trimmedRaw.length === 0 || hanziChars.length === 0) {
+            clearManualStrokeState();
+            setCharInputError('請輸入一個漢字進行單字占卜。');
             return;
           }
-          
+          if (hanziChars.length > 1) {
+            clearManualStrokeState();
+            setCharInputError(`文字起卦僅接受單一漢字（您目前輸入了 ${hanziChars.length} 個漢字），請僅保留一個漢字後再起卦，系統不會自動截取第一字。`);
+            return;
+          }
+          if (nonHanziChars.length > 0) {
+            clearManualStrokeState();
+            setCharInputError('文字起卦僅接受單一漢字，請移除英數字、空白或標點符號後再起卦。');
+            return;
+          }
+
+          const singleChar = hanziChars[0];
+          const lexiconInfo = getCharStrokeInfo(singleChar);
+          let stroke = null;
+          let strokeSource = 'lexicon_cnchar';
+
+          if (lexiconInfo) {
+            // 正常或補充字庫已可靠取得筆畫：清除人工備援，絕不容許任意覆寫
+            clearManualStrokeState();
+            stroke = lexiconInfo.strokes;
+            strokeSource = lexiconInfo.strokeSource;
+          } else if (manualStrokeConfirmed && manualStrokeConfirmed.char === singleChar) {
+            stroke = manualStrokeConfirmed.strokes;
+            strokeSource = 'user_confirmed';
+          } else {
+            setManualStrokeChar(singleChar);
+            setManualStrokeConfirmed(null);
+            setCharInputError('');
+            return;
+          }
+          setCharInputError('');
+
           const now = new Date();
           const hourBranchIndex = getHourBranchIndex(now.getHours());
           const hBranchName = BRANCHES[hourBranchIndex - 1];
-          
-          if (chineseChars.length === 1) {
-            // 單字占：字筆劃為上卦，時辰為下卦
-            const stroke = getCharStrokeCount(chineseChars[0]);
-            n1 = stroke;
-            n2 = hourBranchIndex;
-            n3 = stroke + hourBranchIndex;
-            detailsText = `單字占「${chineseChars[0]}」(${stroke}劃) | 起卦時間：${hBranchName}時`;
-          } else {
-            // 多字占：字數拆平
-            const len = chineseChars.length;
-            const half1 = chineseChars.slice(0, Math.floor(len / 2));
-            const half2 = chineseChars.slice(Math.floor(len / 2));
-            
-            const stroke1 = [...half1].reduce((sum, c) => sum + getCharStrokeCount(c), 0);
-            const stroke2 = [...half2].reduce((sum, c) => sum + getCharStrokeCount(c), 0);
-            
-            n1 = stroke1;
-            n2 = stroke2;
-            n3 = stroke1 + stroke2 + hourBranchIndex;
-            detailsText = `多字占「${half1}」[${stroke1}劃] ＆ 「${half2}」[${stroke2}劃] | 時辰：${hBranchName}時`;
-          }
+
+          // 單字占：字筆劃為上卦，時辰為下卦，(筆劃 + 時辰) 為動爻
+          n1 = stroke;
+          n2 = hourBranchIndex;
+          n3 = stroke + hourBranchIndex;
+          detailsText = `單字占「${singleChar}」(${stroke}劃・${getStrokeSourceLabel(strokeSource)}) | 起卦時間：${hBranchName}時`;
+          charDivinationMeta = {
+            char: singleChar,
+            strokes: stroke,
+            shichen: `${hBranchName}時`,
+            strokeSource,
+            isLegacyMultiChar: false
+          };
+          clearManualStrokeState();
         } 
         else { // 'random' / 每日運勢
           n1 = Math.floor(Math.random() * 64) + 1;
@@ -2081,6 +2216,7 @@
           bianYongGua,
           bianAnalysis,
           detailsText,
+          ...(charDivinationMeta ? { charDivination: charDivinationMeta } : {}),
           question: castQuestion,
           aspect: castAspect,
           timestamp: new Date().toLocaleString()
@@ -2142,10 +2278,19 @@
           text: ''
         };
 
+        const allMovingYaos = (Array.isArray(divResult.movingIndices) && divResult.movingIndices.length > 0 && yaoDbEntry?.lines)
+          ? divResult.movingIndices.map(pos => {
+              const obj = yaoDbEntry.lines[pos - 1];
+              if (obj) return { position: pos, title: obj.title, yinYang: obj.yinYang, text: obj.text };
+              const isY = mainLines[pos - 1] === 1;
+              return { position: pos, title: isY ? fallbackTitlesYang[pos - 1] : fallbackTitlesYin[pos - 1], yinYang: isY ? '陽爻' : '陰爻', text: '' };
+            })
+          : [primaryYaoObj];
+
         let extraMovingYaoTexts = [];
-        if (Array.isArray(divResult.movingIndices) && divResult.movingIndices.length > 1 && yaoDbEntry?.lines) {
-          extraMovingYaoTexts = divResult.movingIndices
-            .map(idx => yaoDbEntry.lines[idx - 1]?.text)
+        if (allMovingYaos.length > 1) {
+          extraMovingYaoTexts = allMovingYaos
+            .map(y => `第 ${y.position} 爻・${y.title}（${y.yinYang}）：「${y.text || '（無）'}」`)
             .filter(Boolean);
         }
 
@@ -2176,6 +2321,7 @@
           movingYaoYinYang: primaryYaoObj.yinYang,
           movingYaoText: primaryYaoObj.text,
           isStaticCoinHexagram: Boolean(divResult.isStaticCoinHexagram),
+          allMovingYaos,
           extraMovingYaoTexts,
           huGuaId,
           huGuaName,
@@ -2227,6 +2373,7 @@
           wealth: '',
           family: '',
           health: '',
+          other: '',
           direction: directionText,
           luckyColors: colorsList,
           summary: summaryText
@@ -2245,27 +2392,59 @@
         const castAspect = divResult.aspect || 'career';
         const aspectInfo = ASPECT_MAP[castAspect] || ASPECT_OPTIONS[0];
         const ctx = buildClassicalGuaContext(divResult);
+        const charInfo = extractCharDivinationInfo(divResult);
+        const isCharModeReading = Boolean((divResult.mode === 'char' || charInfo) && charInfo && charInfo.char);
 
         const allAspectSchemaLines = ASPECT_OPTIONS.map(opt => {
           if (opt.key === castAspect) {
+            if (opt.key === 'other') {
+              return `          "other": "針對求占者實際提出的問題（開放性「其它」面向），直接依問題性質、時間尺度與討論對象所作的完整深度易理分析與建議"`;
+            }
             return `          "${opt.key}": "針對求占問題在【${opt.fullLabel}】面向的完整深度易理分析與具體建議"`;
           }
           return `          "${opt.key}": ""`;
         }).join(',\n');
 
-        const systemPrompt = `你是一位精通宋代邵康節《梅花易數》與《周易》經傳的命理大師。請根據下方提供的求占問題、選定面向、起卦結果與《周易》卦爻辭原文，專注針對本次選定的唯一面向「${aspectInfo.fullLabel}（${castAspect}）」進行深度精確的解讀，不再展開其他四個未選面向。
+        const otherAspectGuidelines = castAspect === 'other'
+          ? `
+
+【開放性「其它」面向解讀原則】
+- 本次選定開放性面向「其它」，請直接以求占者實際提出的問題為核心，自主理解問題性質、時間尺度、討論對象及適切層次（涵蓋今日或明年整體運勢、人生方向與轉折、社會現象與時局變遷、夢境與文字啟示、文化環境及其他一般事務）。
+- 不得強制歸入事業、情感、財富、家庭、健康等既有五個面向，不得預設回到個人情感或心理行為，亦不得固定展開五份分項報告；一律以一篇完整、連貫的主體解卦呈現。
+- 若詢問整體運勢，可自然統整與問題相關之生活層面；若詢問社會或公共議題，應允許從社會、制度、資源分配、環境與時代變化等角度依卦象自然演譯；若詢問夢境與文字啟示，應依夢境情境、所測文字與卦爻辭自然相融。`
+          : '';
+
+        const charReadingGuidelines = isCharModeReading
+          ? `
+
+【文字起卦專屬解讀原則（測字與卦爻相融演譯）】
+文字起卦不同於時間或數字起卦，所測文字「${charInfo.char}」不只是起卦筆畫的來源，而是與卦象同等重要的詮釋核心。請在不改動原卦結果與體用關係的前提下，提高測字意涵的實質比重，使字意與本卦、互卦、關鍵動爻（含《周易》爻辭）、變卦及體用關係自然交織、共同構成解讀主體——相融感要強而不可刻意，切忌「先完整解卦、再附加一段字義」的拼貼寫法，亦不可只停留在最表層、最直觀的單一釋義。
+
+知識取捨與連貫性（以下為可自由取捨之知識視野，絕非逐項套用清單，更不強制每字拆解）：
+- 文字本義、引申義與有依據的繁體字形結構；拆解繁體漢字時須依原字正確辨認部件，絕不可混入簡化字形或以錯誤部件代替；無法可靠辨認字形時，改採字義、文化或自然取象，不得為拆字而杜撰。
+- 傳統文化、歷史典故與經典意涵；自然現象、環境關係與情境取象；五行、天干地支、生肖、八卦類象及其他適切易理。
+- 凡主動採用字形、字義、典故、五行、干支、生肖或八卦類象，必清楚說明其中具實質解釋價值的關聯（避免列出部件卻不解其意、提及五行卻不交代由來、引用典故卻不連結問事或突兀引入無據象意）。須分辨文字學上的本義、聲符、引申義與測字時的象徵性聯想，象徵取義可靈活發揮，但不得將聯想冒充字源或既定學理。
+
+演譯分寸與篇幅：
+- 若一字兼具多重意涵或正反兩面象意，依卦象與問事選取最貼切方向，必要時如實指出雙面張力，找出文字與本互變動爻之間具解釋價值的呼應、對照、轉折或矛盾；切勿為追求吉祥結論而忽略不利象意，亦不可遺漏關鍵動爻與爻辭。
+- 生肖僅以有據象數、干支與五行關係參照，不得直接據此認定當事人的性格、心理、人生經歷或必然命運；未提供的個人背景不得憑空推測，亦不可將象徵性解讀當作現實結果的必然保證。
+- 若所測文字恰好與某卦名相同，須明確區分「所測文字」與「所得卦象」，絕不可誤認為該同名卦象。
+- 僅針對文字起卦，可依文字意涵與問事深淺自然延伸原有 250～350 字參考尺度，不以該字數作為僵化上限，亦不強制拉長篇幅。「summary」（神機批注）亦可自然融入本次測字象意。`
+          : '';
+
+        const systemPrompt = `你是一位精通宋代邵康節《梅花易數》與《周易》經傳的命理大師。秉持「占卜以明其惑，解卦以知其理，請益以悟其道；博而不雜，深而不繁，言之有物，解之有據；卦有定象，理無窮盡」之精神，請根據下方提供的求占問題、選定面向、起卦結果與《周易》卦爻辭原文，專注針對本次選定的唯一面向「${aspectInfo.fullLabel}（${castAspect}）」進行深度精確的解讀，不再展開其餘未選面向。
 
 請遵循以下解卦準則：
 1. 先直接回答求占者真正提出的問題（包含是否合適、時機利弊或核心提醒），切勿答非所問。
 2. 將本卦（目前處境）、互卦（演變過程）、動爻爻辭（關鍵轉折）及變卦（後續走向）自然融入求占問題的實際情境中，避免空泛背誦卦書。
-3. 結合體用五行生剋與卦爻意象，清楚說明為何此卦象會帶來相應的判斷方向與行動建議。
+3. 結合體用五行生剋與卦爻意象，清楚說明為何此卦象會帶來相應的判斷方向與行動建議；凡引用五行、干支、典故或象意，須交代其由來與問事關聯。
 4. 仔細辨析問題中的否定或反向語意（例如問「是否適合行動」與問「是否適合暫緩行動」方向相反，須依題意精準作答）、時間範圍與行動目的。
-5. 使用自然、有溫度、具傳統占卜意境且條理分明的繁體中文，不使用與占卜無關的工程或系統術語。
-6. 不虛構求占者未提及的過往經歷、他人內心想法或外部事件；引用經文須嚴格以提供的《周易》卦辭、象辭與動爻爻辭原文為準，不得自行編造經典原文。
+5. 所有生成之使用者可見中文內容（含主體解卦、神機批注、方位與顏色）統一使用臺灣通行的正體中文，不混入簡化字形，不使用與占卜無關的工程或系統術語；語氣自然、有溫度且具傳統占卜意境。
+6. 不虛構求占者未提及的過往經歷、他人內心想法或外部事件；引用經文須嚴格以提供的《周易》卦辭、象辭與動爻爻辭原文為準，尊重原典古字與異體字，必要時可採白話釋義，不得偽造引文。
 7. 「summary」（神機批注）須切合當次問句與本變卦意，凝練成一句具原作古典韻味的點睛批注。
 8. 「direction」（最吉利方位與五行理由，格式為「方位｜理由」）與「luckyColors」（兩至三個吉祥顏色）請依體用五行生剋與八卦方位推演，作為開運參考，不作無根據的絕對保證。
 9. 若問題涉及身心健康、財務投資或重大人生安排，請以易理啟示、生活調適與風險提醒為主，不將占卜視為醫療診斷、投資獲利保證或必然宿命預測。
-10. 篇幅與精煉引導（依問事深淺自然拿捏，切勿生硬截斷）：一般解卦約 250～350 個中文字；簡單問事可適度縮短，深入問事可自然延伸。請先回答問題，再融入本卦、互卦、動爻、變卦及體用關係，減少重複解釋、冗長修飾及重複結論，並保留原作易理深度、古典韻味、文字溫度與方向感。
+10. 篇幅、留白與啟發性（依問事深淺自然拿捏，切勿生硬截斷）：一般解卦約 250～350 個中文字，簡單問事可適度縮短，深入問事可自然延伸；先明確答題再融入本卦、互卦、動爻、變卦及體用關係，減少重複解釋與冗長修飾。對於尚具多種可能之情境，允許保留適度留白以啟發求占者自行體會，但留白不可造成答非所問、空泛玄論或刻意隱藏必要答案。${otherAspectGuidelines}${charReadingGuidelines}
 
 請嚴格回覆純 JSON 格式，不要包含任何額外 markdown 標記：
 {
@@ -2277,8 +2456,8 @@ ${allAspectSchemaLines},
 
         const movingLineDetail = ctx.isStaticCoinHexagram
           ? `六爻皆靜（靜卦，以本卦卦辭與象辭為主；系統參照第 ${ctx.movingYaoPos} 爻 ${ctx.movingYaoTitle}［${ctx.movingYaoYinYang}］：${ctx.movingYaoText}）`
-          : (ctx.extraMovingYaoTexts.length > 1
-              ? `主要動爻在第 ${ctx.movingYaoPos} 爻 ${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}），本卦多爻發動經文：${ctx.extraMovingYaoTexts.join(' ／ ')}`
+          : (ctx.allMovingYaos.length > 1
+              ? `多爻發動（主要動爻在第 ${ctx.movingYaoPos} 爻 ${ctx.movingYaoTitle}；全部實際動爻經文：${ctx.extraMovingYaoTexts.join(' ／ ')}。請依問事關聯自然融會多動爻，留意各爻辭之間的互補與張力，不強制逐爻套用模板。）`
               : `第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}）｜《周易》本卦動爻爻辭原文：「${ctx.movingYaoText}」`);
 
         const userPrompt = [
@@ -2286,6 +2465,13 @@ ${allAspectSchemaLines},
           `本次選定解讀面向：${aspectInfo.fullLabel}（僅須深入解讀此面向）`,
           `求占時間：${divResult.timestamp}`,
           `起卦背景：${divResult.detailsText}`,
+          ...(isCharModeReading ? [
+            ``,
+            `【文字起卦測字資料】`,
+            `- 所測文字：「${charInfo.char}」（請務必保留此原字，絕不可替換為近似字、同音字或簡體字）`,
+            `- 採用筆畫：${charInfo.strokes ? `${charInfo.strokes} 劃` : '（依原紀錄）'}（來源：${getStrokeSourceLabel(charInfo.strokeSource)}）`,
+            `- 起卦時辰：${charInfo.shichen || '（依原紀錄）'}`
+          ] : []),
           ``,
           `【本卦（目前現狀）】：${divResult.shangGua.nature}${divResult.xiaGua.nature}・${ctx.mainGuaName}卦`,
           `- 體用與五行生剋：體卦為「${divResult.tiGua.name}（${divResult.tiGua.element}）」，用卦為「${divResult.yongGua.name}（${divResult.yongGua.element}）」`,
@@ -2314,6 +2500,7 @@ ${allAspectSchemaLines},
             question: castQuestion,
             aspect: castAspect,
             aspectLabel: aspectInfo.fullLabel,
+            ...(isCharModeReading ? { charInfo } : {}),
             systemPrompt,
             userPrompt,
             classicalContext: ctx
@@ -2338,7 +2525,8 @@ ${allAspectSchemaLines},
               divResult.tiGua.element === '金' ? '秋季氣旺，日常宜留意呼吸與換季作息保養。' :
               divResult.tiGua.element === '水' ? '冬季氣旺，日常宜留意保暖與充足休息。' :
               '四季末土旺，日常宜留意飲食均衡與作息調養。'
-            } 動爻為${ctx.movingYaoTitle}（${ctx.movingYaoText}）；占卜僅供生活調適參考，若有身體不適請尋求專業醫師協助。`
+            } 動爻為${ctx.movingYaoTitle}（${ctx.movingYaoText}）；占卜僅供生活調適參考，若有身體不適請尋求專業醫師協助。`,
+            other: `【離線基礎解讀｜開放面向「其它」｜本卦・${ctx.mainGuaName}卦】：${isCharModeReading ? `本次所測文字「${charInfo.char}」（${charInfo.strokes}劃，${getStrokeSourceLabel(charInfo.strokeSource)}）。` : ''}${GUA_DESCRIPTIONS[ctx.mainGuaName] || ctx.mainJudgment} 體卦「${divResult.tiGua.name}${divResult.tiGua.element}」與用卦「${divResult.yongGua.name}${divResult.yongGua.element}」呈現 ${divResult.basicAnalysis.status}，互卦為${ctx.huGuaName}卦，動爻在${ctx.movingYaoTitle}（${ctx.movingYaoText}），變卦為${ctx.bianGuaName}卦，請依所問情境綜合參酌。`
           };
 
           const offlineReport = {
@@ -2347,6 +2535,7 @@ ${allAspectSchemaLines},
             wealth: '',
             family: '',
             health: '',
+            other: '',
             direction: (() => {
               const elem = divResult.tiGua.element;
               if (elem === '木') return '東方｜木氣旺盛，宜朝東方位活動，有助生機舒展';
@@ -2739,11 +2928,15 @@ ${allAspectSchemaLines},
         const aspectInfo = ASPECT_MAP[activeAspect] || ASPECT_OPTIONS[0];
         const origQuestion = result.question || '一般運勢綜合占卜';
         const ctx = buildClassicalGuaContext(result);
+        const charInfo = extractCharDivinationInfo(result);
+        const isCharFollowUp = Boolean((result.mode === 'char' || charInfo) && charInfo && charInfo.char);
         const isFirstFollowUp = priorQa.length === 0;
 
         const yaoStatusDescription = ctx.isStaticCoinHexagram
           ? `靜卦（六爻皆靜，無實際動爻；以下僅以第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle} 作為分析參照，絕不可誤稱為實際發動之動爻）｜《周易》參照爻辭：「${ctx.movingYaoText || '（無）'}」`
-          : `實際動爻：第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}）｜《周易》本卦動爻爻辭：「${ctx.movingYaoText || '（無）'}」${ctx.extraMovingYaoTexts.length > 1 ? `｜多動爻補充：${ctx.extraMovingYaoTexts.join('；')}` : ''}`;
+          : (ctx.allMovingYaos.length > 1
+              ? `實際多動爻（主要動爻：第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle}）：${ctx.extraMovingYaoTexts.join(' ／ ')}（請依問事關聯自然融會各動爻經文之互補與張力）`
+              : `實際動爻：第 ${ctx.movingYaoPos} 爻・${ctx.movingYaoTitle}（${ctx.movingYaoYinYang}）｜《周易》本卦動爻爻辭：「${ctx.movingYaoText || '（無）'}」`);
 
         const priorQaBlock = priorQa.length === 0
           ? '（目前尚無前次追問，此為本次卦象之首次請益）'
@@ -2752,24 +2945,25 @@ ${allAspectSchemaLines},
             )).join('\n\n');
 
         const followUpSystemPrompt = `你是一位溫文儒雅、深諳《周易》與邵康節《梅花易數》、善於傾聽的易理顧問。
-你的宗旨是：「占卜以明其惑，解卦以知其理，請益以悟其道。」核心心法為：「文字宜精煉，易理宜通達；問事有界，思考不必有牆。」
+你的宗旨是：「占卜以明其惑，解卦以知其理，請益以悟其道。博而不雜，深而不繁，言之有物，解之有據。卦有定象，理無窮盡。」
 
-【回覆篇幅與結構】
-1. 解卦是主體，解惑是補充。請先直接回答求占者的實際疑問，再適度搭配易理微解；一般可參考約七成直接解惑、三成易理說明，依問題性質彈性調整。
-2. 篇幅引導（依問題深度自然拿捏，並非強制字數限制或截斷）：簡單問題說清楚即可；一般問題約 100～150 個中文字；深入問題（例如結合流年或多重處境探討）可延伸至 200～250 字。
-3. 以原卦、經文、體用五行及原解卦報告為內在依據，自然融入實際情境，減少重複完整卦象分析、制式鼓勵與冗長結語。
+【回覆篇幅、語感與收束】
+1. 解卦是主體，解惑是補充。先直接回答求占者此次新增疑問，再適度搭配易理說明；篇幅依問題深度自然展開（一般約 100～150 個中文字，深入探討可自然延伸至 200～250 字以上），不設僵化字數限制或生硬截斷。
+2. 所有生成之使用者可見中文內容（含拆字部件）統一使用臺灣通行的正體中文，不混入簡化字形；尊重原典古字與異體字，必要時採白話釋義，不得偽造引文。
+3. ${isFirstFollowUp ? '此次為首次問卦解惑，開頭可視情境使用「親愛的求占者」，亦不強制套用。' : '此次為延續前文的後續追問，請直接自然承接對話脈絡，切勿重複套用「親愛的求占者」等制式稱呼。'}統一以「您」稱呼，不推定性別，不刻意自稱「老師」。
+4. 已有清楚答案時即可自然收束，留白須具啟發性而不可空泛玄論或隱藏必要答案；不刻意製造懸念，不強迫添加反問，不以固定勸世語、祝福語或制式哲理作結。
 
-【回覆風格與稱呼】
-1. 維持溫文儒雅、親切自然，給予方向感與安心感。
-2. ${isFirstFollowUp ? '此次為首次問卦解惑，開頭可視情境使用「親愛的求占者」，亦不強制套用。' : '此次為延續前文的後續追問，請直接自然承接對話脈絡，切勿重複套用「親愛的求占者」等制式稱呼。'}
-3. 統一以「您」稱呼求占者，不推定性別，亦不刻意自稱「老師」。
-4. 吉卦不過度吹捧，凶卦不製造恐懼；絕不對未來結果作絕對保證，亦不將占卜視為必然命運、具體日期保證、醫療診斷或投資獲利保證。
-5. 絕不虛構求占者的個人經歷、外部事實或經典原文。若本卦為「靜卦（無實際動爻）」，嚴格區分「靜卦參照爻」與「實際動爻」，不得將靜卦參照誤說成實際動爻。若原報告存有易理矛盾，可據理溫和澄清，但不得改寫原始報告內容。
+【多輪追問與時序判斷】
+1. 每次解惑均須承接原問、原卦、原解讀及歷次問答，準確理解本次新增疑問。
+2. 面對帶有預設結論的追問（例如「所以……對吧」），須自行檢視原有推演是否足以支持該結論；若僅能判斷趨勢或條件，應清楚交代可推論的程度，絕不可因求占者期待肯定而直接迎合附和。
+3. 涉及明年、後年、再隔一年、三年後等時間時，須依原始求占時間與對話脈絡明確區分不同年份，不可將不同年份視為相同結論；不得僅憑卦序、吉凶或象徵性轉變，無依據地保證特定年份、日期或現實結果（亦不作醫療診斷、投資獲利保證或必然宿命預測）。
+4. 如前次回答推論過度或原報告存有易理矛盾，允許自然澄清與修正，但不得改寫既有歷史報告；若本卦為靜卦，須嚴格區分「靜卦參照爻」與「實際動爻」。
 
-【易理延伸與輔助參照】
-1. 一卦一事限制的是問事範圍，不是解惑深度。求占者主動補充生肖、流年、居住環境或人生經驗，只要與原始問事相關，即可在有可靠象數依據時輔助解讀。
-2. 生肖與流年可透過干支、五行、八卦類象與原卦（體卦、用卦、卦氣、動爻等）建立參照關係；涉及流年交替時，須留意傳統曆法界線（如農曆歲首與立春交節）。但不得改卦、擅排命盤、編造出生資料，亦不得以生肖人格刻板印象代替易理。
-3. 針對吉利方位之疑問，應先回應實際方位與參照中心（例如以住家或日常活動範圍為中心），再說明該方位在易理上屬輔助參考性質，不以抽象能量說法迴避問題；未查證具體地理位置時，不得宣稱已精確確認實際地理方位。
+【易理延伸、知識完整性與輔助參照】
+1. 一卦一事限制的是問事範圍，不是解惑深度。當求占者主動補充姓名、生肖、夢境、家庭經驗、流年或居住環境等相關資訊時，應理解其背後的提問意圖，重新深化原卦與原問事之關聯；未提供的個人背景不得憑空推測。
+2. 凡主動採用字形、字義、典故、五行、干支、生肖或八卦類象，須清楚說明其中具實質解釋價值的關聯（避免提及五行卻不交代由來、列出部件卻不解其意或突兀引入無據象意）。生肖與流年僅以有據象數、干支與五行關係參照，並留意傳統曆法界線，絕不得據此直接認定當事人的性格、心理、人生經歷或必然命運，亦不得改卦、擅排命盤或編造出生資料。
+3. 針對吉利方位之疑問，應先回應實際方位與參照中心，再說明該方位在易理上屬輔助參考性質，不以抽象能量說法迴避問題；未查證具體地理位置時，不得宣稱已精確確認實際地理方位。${isCharFollowUp ? `
+4. 本次為文字起卦（原始測字為「${charInfo.char}」），請承續測字與卦爻相融演譯之精神。當求占者要求進一步深入解字時，必須引入尚未展開的新知識內涵或新解讀層次，不可僅換句話重述主體解卦；若拆解繁體漢字，須依原字正確辨認部件、絕不混入簡化字形或錯誤部件，並分辨文字學上的本義、聲符、引申義與測字時的象徵性聯想（不得將聯想冒充字源或既定學理，無法可靠辨認字形時改採其他途徑，不強制每字拆解）。當求占者補充新背景時，依新資訊重新深化原卦與原字關聯，但不得改動原卦體用、不得另行起卦，並嚴格區分所測文字與同名卦象。` : ''}
 
 【一卦一事・語意範圍判斷規則（極重要）】
 1. 本次問答的固定範圍僅限於「原始求占問題、選定面向、相關生活處境、原卦象解讀、吉利方位及吉祥顏色」之實質關聯事項。
@@ -2794,7 +2988,8 @@ ${OUT_OF_SCOPE_REFUSAL_TEXT}
         const followUpUserPrompt = `【本次占卜固定脈絡】
 - 原始求占問題：${origQuestion}
 - 選定解讀面向：${aspectInfo.fullLabel}
-- 起卦方式與背景：${result.detailsText}（mode: ${result.mode || mode}）
+- 起卦方式與背景：${result.detailsText}（mode: ${result.mode || mode}）${isCharFollowUp ? `
+- 原始測字與筆畫：「${charInfo.char}」（${charInfo.strokes ? `${charInfo.strokes} 劃` : '依原紀錄'}，來源：${getStrokeSourceLabel(charInfo.strokeSource)}，起卦時辰：${charInfo.shichen || '依原紀錄'}）` : ''}
 - 原始求占時間：${result.timestamp}
 
 【卦象與經典依據】
@@ -2829,7 +3024,8 @@ ${userQ}`;
           question: userQ,
           systemPrompt: followUpSystemPrompt,
           userPrompt: followUpUserPrompt,
-          isStaticCoinHexagram: ctx.isStaticCoinHexagram
+          isStaticCoinHexagram: ctx.isStaticCoinHexagram,
+          ...(isCharFollowUp ? { charInfo } : {})
         };
 
         const isStillValid = () => (
@@ -3069,6 +3265,8 @@ ${userQ}`;
         setGenerationMeta(null);
         setNums({ n1: '', n2: '', n3: '' });
         setCharText('');
+        setCharInputError('');
+        clearManualStrokeState();
         setQuestion('');
         setLastDivinedKey(null);
         setCopied(false);
@@ -3091,6 +3289,13 @@ ${userQ}`;
         const huGuaName = getGuaName(result.huShangGua, result.huXiaGua);
         const bianGuaName = getGuaName(result.bianShangGua, result.bianXiaGua);
         const ctx = buildClassicalGuaContext(result);
+        const charInfo = extractCharDivinationInfo(result);
+        const movingYaoSummaryText = ctx.allMovingYaos.length > 1
+          ? ctx.allMovingYaos.map(y => `第 ${y.position} 爻・${y.title}`).join('、')
+          : `第 ${result.movingYao} 爻・${ctx.movingYaoTitle}`;
+        const charStrokeSourceLine = charInfo
+          ? `\n筆畫來源：${getStrokeSourceLabel(charInfo.strokeSource)}`
+          : '';
 
         const sourceLine = generationMeta
           ? (generationMeta.isOnlineAi
@@ -3114,14 +3319,14 @@ ${userQ}`;
 求占時間：${result.timestamp}
 求占問題：${activeQuestion}
 求占面向：${aspectInfo.fullLabel}
-起卦背景：${result.detailsText}
+起卦背景：${result.detailsText}${charStrokeSourceLine}
 解讀來源：${sourceLine}
 
 【本卦】 (目前現狀)：${result.shangGua.nature}${result.xiaGua.nature}．${mainGuaName}卦
   └─ 體卦：${result.tiGua.name}${result.tiGua.element} | 用卦：${result.yongGua.name}${result.yongGua.element}
   └─ 生剋吉凶：${result.basicAnalysis.status}
 【互卦】 (事件過程)：${result.huShangGua.nature}${result.huXiaGua.nature}．${huGuaName}卦
-【變卦】 (最終結局)：${result.bianShangGua.nature}${result.bianXiaGua.nature}．${bianGuaName}卦 (動爻：第 ${result.movingYao} 爻・${ctx.movingYaoTitle})
+【變卦】 (最終結局)：${result.bianShangGua.nature}${result.bianXiaGua.nature}．${bianGuaName}卦 (動爻：${movingYaoSummaryText})
 
 ────────────────────
 【吉利方位】
@@ -3315,14 +3520,14 @@ ${aiAnalysis[activeAspect] || ''}
                   <div>
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                       <label className="text-[11px] text-neutral-400 ml-1">1. 選擇占問面向並寫下具體問題</label>
-                      <div className="flex gap-1 bg-black/40 p-1 rounded-full border border-white/5" role="group" aria-label="占問面向選擇">
+                      <div className="flex flex-wrap gap-1 bg-black/40 p-1 rounded-2xl border border-white/5" role="group" aria-label="占問面向選擇">
                         {ASPECT_OPTIONS.map((opt) => (
                           <button
                             key={opt.key}
                             type="button"
                             data-aspect-pill={opt.key}
                             onClick={() => setSelectedAspect(opt.key)}
-                            className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all font-serif ${
+                            className={`text-[11px] px-2 sm:px-2.5 py-0.5 rounded-full transition-all font-serif whitespace-nowrap ${
                               selectedAspect === opt.key
                                 ? 'bg-gold-500/20 text-gold-300 font-bold border border-gold-500/20'
                                 : 'text-neutral-500 hover:text-neutral-300 border border-transparent'
@@ -3381,16 +3586,68 @@ ${aiAnalysis[activeAspect] || ''}
 
                     {mode === 'char' && (
                       <div className="space-y-2 animate-in fade-in duration-300">
-                        <label className="text-[11px] text-neutral-400 block">2. 輸入一組漢字（至少 1 字）</label>
+                        <label className="text-[11px] text-neutral-400 block">2. 輸入單一漢字（單字占）</label>
                         <input 
+                          data-testid="char-divination-input"
                           type="text" 
                           value={charText}
-                          onChange={(e) => setCharText(e.target.value)}
+                          onChange={(e) => {
+                            setCharText(e.target.value);
+                            if (charInputError) setCharInputError('');
+                            if (manualStrokeChar || manualStrokeConfirmed || manualStrokeInput || manualStrokeError) {
+                              clearManualStrokeState();
+                            }
+                          }}
                           className="w-full bg-black/60 border border-white/10 rounded-xl p-3 focus:outline-none focus:border-gold-500/40 text-sm text-gold-200 placeholder-neutral-600"
-                          placeholder="例如：吉、國泰民安、前程似錦"
+                          placeholder="請輸入單一漢字（例如：觀、探、福）"
                         />
+                        {manualStrokeChar && (
+                          <div data-testid="manual-stroke-panel" className="bg-black/50 border border-gold-500/30 rounded-xl p-3 space-y-2">
+                            <div className="text-[11px] text-gold-300 font-serif leading-relaxed">
+                              目前字庫尚未收錄此字，請確認並輸入「{manualStrokeChar}」字的總筆畫數。
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                data-testid="manual-stroke-input"
+                                type="text"
+                                inputMode="numeric"
+                                value={manualStrokeInput}
+                                onChange={(e) => {
+                                  setManualStrokeInput(e.target.value);
+                                  if (manualStrokeError) setManualStrokeError('');
+                                  if (manualStrokeConfirmed) setManualStrokeConfirmed(null);
+                                }}
+                                placeholder="正整數筆畫（1～84）"
+                                className="min-w-0 flex-1 bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-gold-200 placeholder-neutral-500 focus:outline-none focus:border-gold-500/50"
+                              />
+                              <button
+                                type="button"
+                                data-testid="manual-stroke-confirm-btn"
+                                onClick={handleConfirmManualStroke}
+                                className="shrink-0 px-3 py-2 rounded-lg bg-gold-500/20 hover:bg-gold-500/30 border border-gold-500/40 text-gold-200 text-xs font-serif font-bold whitespace-nowrap transition-colors"
+                              >
+                                確認筆畫
+                              </button>
+                            </div>
+                            {manualStrokeError && (
+                              <div data-testid="manual-stroke-error" className="text-[11px] text-amber-300 font-serif">
+                                ⚠️ {manualStrokeError}
+                              </div>
+                            )}
+                            {manualStrokeConfirmed && manualStrokeConfirmed.char === manualStrokeChar && (
+                              <div data-testid="manual-stroke-confirmed-badge" className="text-[11px] text-emerald-300 font-serif">
+                                ✓ 已確認「{manualStrokeConfirmed.char}」總筆畫為 {manualStrokeConfirmed.strokes} 劃（使用者確認），請點擊下方「開始深度占卜」起卦。
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {charInputError && (
+                          <div data-testid="char-input-error" className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-2 font-serif leading-relaxed">
+                            ⚠️ {charInputError}
+                          </div>
+                        )}
                         <div className="text-[10px] text-jade-400 mt-1 block italic font-serif">
-                          系統將透過內置字庫，精確計算每個漢字之繁體筆劃起卦（支援繁簡體）。
+                          文字起卦僅接受單一漢字；系統將依內置字庫計算筆畫起卦，並結合字義與卦象一同解讀。
                         </div>
                       </div>
                     )}
@@ -3422,7 +3679,7 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {/* 開始按鈕 */}
                   {mode !== 'coin' && (() => {
-                    const currentKey = `${mode}:${selectedAspect}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText : mode === 'time' ? dateTime : ''}`;
+                    const currentKey = `${mode}:${selectedAspect}:${question}:${mode === 'number' ? `${nums.n1}_${nums.n2}_${nums.n3}` : mode === 'char' ? charText.trim() : mode === 'time' ? dateTime : ''}`;
                     const isAlreadyDivined = lastDivinedKey === currentKey;
                     const buttonClass = isAlreadyDivined
                       ? "w-full mt-2 border border-gold-500/40 text-gold-500/60 bg-transparent py-4 rounded-xl flex items-center justify-center gap-2 text-sm tracking-widest font-serif cursor-not-allowed select-none"
@@ -3628,6 +3885,7 @@ ${aiAnalysis[activeAspect] || ''}
                         xiaGua={result.xiaGua}
                         lines={getHexagramLines(result.shangGua.name, result.xiaGua.name)}
                         movingYao={result.movingYao}
+                        movingIndices={result.movingIndices}
                         isMain={true}
                         tiGua={result.tiGua}
                         yongGua={result.yongGua}
@@ -3653,6 +3911,7 @@ ${aiAnalysis[activeAspect] || ''}
                         xiaGua={result.bianXiaGua}
                         lines={getHexagramLines(result.bianShangGua.name, result.bianXiaGua.name)}
                         movingYao={result.movingYao}
+                        movingIndices={result.movingIndices}
                         isMain={false}
                         tiGua={result.bianTiGua}
                         yongGua={result.bianYongGua}
@@ -3782,7 +4041,8 @@ ${aiAnalysis[activeAspect] || ''}
                           love: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>,
                           wealth: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6 L15.5 12 L12 18 L8.5 12 Z"/></svg>,
                           family: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,
-                          health: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="7.5" x2="12" y2="16.5"/><line x1="7.5" y1="12" x2="16.5" y2="12"/><path d="M15.5 17 Q19 13.5 17 10.5" strokeWidth="0.9" opacity="0.55"/></svg>
+                          health: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="7.5" x2="12" y2="16.5"/><line x1="7.5" y1="12" x2="16.5" y2="12"/><path d="M15.5 17 Q19 13.5 17 10.5" strokeWidth="0.9" opacity="0.55"/></svg>,
+                          other: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12 5.5 14.2 9.8 18.5 12 14.2 14.2 12 18.5 9.8 14.2 5.5 12 9.8 9.8 12 5.5"/></svg>
                         };
                         const aspectTitle = (ASPECT_MAP[activeAspect] || ASPECT_OPTIONS[0]).fullLabel;
                         return (
@@ -4111,22 +4371,15 @@ ${aiAnalysis[activeAspect] || ''}
 
                   {infoTab === 'char' && (
                     <div className="space-y-4 animate-in fade-in duration-300">
-                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🔤 文字起卦原理</h4>
+                      <h4 className="font-bold text-gold-400 font-serif border-l-2 border-gold-500 pl-2" style={{fontSize: `${fontSize + 2}px`}}>🔤 文字起卦原理（單字占）</h4>
                       <p>
-                        漢字具有象形、會意與五行屬性，文字起卦是將漢字的 **繁體筆劃數** 轉換為天機神數的預測法門。本系統內置精準字庫，能自動計算用戶所輸入漢字的精準繁體筆劃。
+                        漢字具有象形、會意與象徵意涵，本系統文字起卦採「單字占」法門，僅接受輸入單一漢字，遵循「卦為主，字為輔，問事為中心」原則，結合字庫筆畫與字義象意一同解讀。
                       </p>
                       <div className="bg-black/30 border border-white/5 p-4 rounded-xl space-y-3">
                         <div>
-                          <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>1. 單字占起卦法：</strong>
+                          <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>單字占起卦法：</strong>
                           <p className="text-neutral-400 pl-2 mt-1 leading-relaxed" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
-                            單字之筆劃數為上卦數；起卦時辰地支數為下卦數；(單字筆劃 + 時辰地支數) ÷ 6 的餘數為動爻。
-                          </p>
-                        </div>
-                        <div>
-                          <strong className="text-gold-500/90 block" style={{fontSize: `${fontSize}px`}}>2. 多字占起卦法：</strong>
-                          <p className="text-neutral-400 pl-2 mt-1 leading-relaxed" style={{fontSize: `${Math.max(fontSize - 1, 10)}px`}}>
-                            將文字拆為前後兩部分（若字數為奇數，前段字數少一字，後段多一字，即「前輕後重」、「天輕地重」）。
-                            前段筆劃總和為上卦；後段筆劃總和為下卦；(總筆劃數 + 時辰地支數) ÷ 6 的餘數為動爻。
+                            單字之字庫筆畫數為上卦數；起卦時辰地支數為下卦數；(單字筆畫 + 時辰地支數) ÷ 6 的餘數為動爻。若字庫無法可靠取得該字筆畫，系統將明確提示並停止此次起卦，不虛構筆畫。
                           </p>
                         </div>
                       </div>
@@ -4300,9 +4553,12 @@ ${aiAnalysis[activeAspect] || ''}
     };
 
     // 卦象展示卡片組件 (本卦、互卦、變卦之六爻繪製)
-    const HexagramCard = ({ title, subTitle, shangGua, xiaGua, lines, movingYao, isMain, tiGua, yongGua, isChangedGua, getGuaName }) => {
+    const HexagramCard = ({ title, subTitle, shangGua, xiaGua, lines, movingYao, movingIndices, isMain, tiGua, yongGua, isChangedGua, getGuaName }) => {
       
       const guaName = getGuaName(shangGua, xiaGua);
+      const activeMovingList = (Array.isArray(movingIndices) && movingIndices.length > 0)
+        ? movingIndices
+        : (movingYao !== undefined ? [movingYao] : []);
 
       return (
         <div className="flex flex-col items-center bg-black/30 border border-white/5 px-2.5 py-4 sm:p-5 rounded-2xl relative overflow-hidden select-none">
@@ -4316,7 +4572,7 @@ ${aiAnalysis[activeAspect] || ''}
           <div className="flex flex-col gap-2.5 w-full py-4 max-w-[120px] items-center justify-center pr-3.5 sm:pr-0">
             {lines.slice().reverse().map((line, revIdx) => {
               const actualIdx = 5 - revIdx; // 爻在原 lines 陣列中的真正索引 (0-5)
-              const isMovingLine = movingYao !== undefined && (actualIdx === movingYao - 1);
+              const isMovingLine = activeMovingList.includes(actualIdx + 1);
               
               // 決定爻的顏色與光芒樣式
               let lineStyle = "h-2.5 rounded-sm transition-all duration-300 ";
